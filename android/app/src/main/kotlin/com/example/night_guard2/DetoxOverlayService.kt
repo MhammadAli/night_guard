@@ -58,7 +58,21 @@ class DetoxOverlayService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val inflater = getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
         
-        overlayView = inflater.inflate(R.layout.overlay_detox, null)
+        // Wrap the inflated layout in a custom FrameLayout to reliably intercept key events
+        // Without this, if the view doesn't explicitly have focus, ViewRootImpl will catch 
+        // the unhandled BACK press and automatically dismiss the overlay window.
+        val wrapper = object : android.widget.FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    Log.d(TAG, "Intercepted BACK key press in dispatchKeyEvent")
+                    return true // Consume the back button so the window isn't dismissed
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }
+        
+        inflater.inflate(R.layout.overlay_detox, wrapper, true)
+        overlayView = wrapper
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -71,17 +85,13 @@ class DetoxOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         )
 
-        // Make it intercept key events like BACK button
         params.gravity = Gravity.CENTER
-        
-        overlayView?.isFocusableInTouchMode = true
-        overlayView?.setOnKeyListener { _, keyCode, _ ->
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                Log.d(TAG, "Intercepted BACK key press")
-                return@setOnKeyListener true // Consume
-            }
-            false
-        }
+
+        // CRITICAL: The view must be focusable to receive key events, 
+        // otherwise ViewRootImpl handles the BACK key and auto-dismisses the window!
+        wrapper.isFocusableInTouchMode = true
+        wrapper.isClickable = true // Ensure touches don't pass through
+        wrapper.requestFocus()
 
         try {
             windowManager.addView(overlayView, params)

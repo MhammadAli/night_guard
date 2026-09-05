@@ -60,6 +60,10 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
 
   /// Saves a new schedule to the native layer
   Future<void> saveSchedule(TimeOfDay start, TimeOfDay end) async {
+    if (state.isActive) {
+      emit(state.copyWith(error: "Cannot edit schedule during an active session."));
+      return;
+    }
     emit(state.copyWith(isLoading: true));
     try {
       final success = await DetoxManager.scheduleDetox(
@@ -87,6 +91,10 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
 
   /// Cancels the current schedule
   Future<void> cancelSchedule() async {
+    if (state.isActive) {
+      emit(state.copyWith(error: "Cannot cancel schedule during an active session."));
+      return;
+    }
     emit(state.copyWith(isLoading: true));
     try {
       final success = await DetoxManager.cancelDetox();
@@ -119,10 +127,8 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
   }
 
   void _handleNativeEvent(String event) {
-    if (event == "SESSION_STARTED") {
-      emit(state.clearError().copyWith(isActive: true));
-    } else if (event == "SESSION_ENDED") {
-      emit(state.clearError().copyWith(isActive: false));
-    }
+    // When the native session state changes, fetch the complete state
+    // to guarantee perfect synchronization.
+    loadState();
   }
 }

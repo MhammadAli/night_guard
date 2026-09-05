@@ -56,6 +56,27 @@ class MainActivity : FlutterActivity() {
                     val prefs = DetoxPreferences(this)
                     val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                     
+                    // Auto-correct stale active state (e.g. if alarm was missed due to force close)
+                    if (prefs.isScheduled && prefs.isActive) {
+                        val now = java.util.Calendar.getInstance()
+                        val nowMin = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+                        val startMin = prefs.startHour * 60 + prefs.startMinute
+                        val endMin = prefs.endHour * 60 + prefs.endMinute
+                        
+                        val inWindow = if (startMin < endMin) {
+                            nowMin in startMin until endMin
+                        } else {
+                            nowMin >= startMin || nowMin < endMin
+                        }
+                        
+                        if (!inWindow) {
+                            prefs.isActive = false
+                            try {
+                                stopService(Intent(this, DetoxOverlayService::class.java))
+                            } catch (e: Exception) {}
+                        }
+                    }
+
                     val canScheduleExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         alarmManager.canScheduleExactAlarms()
                     } else {
