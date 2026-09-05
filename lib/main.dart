@@ -90,7 +90,15 @@ class _DetoxTestScreenState extends State<DetoxTestScreen> {
                 const Text("Exact Alarm Permission Missing!", style: TextStyle(color: Colors.red)),
                 ElevatedButton(
                   onPressed: () => DetoxManager.requestExactAlarmPermission(),
-                  child: const Text("Request Permission"),
+                  child: const Text("Request Exact Alarm"),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (!_state!.hasOverlayPermission) ...[
+                const Text("Overlay Permission Missing!", style: TextStyle(color: Colors.red)),
+                ElevatedButton(
+                  onPressed: () => DetoxManager.requestOverlayPermission(),
+                  child: const Text("Request Overlay"),
                 ),
                 const SizedBox(height: 16),
               ],

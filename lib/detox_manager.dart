@@ -9,6 +9,7 @@ class DetoxState {
   final bool isScheduled;
   final bool isActive;
   final bool canScheduleExact;
+  final bool hasOverlayPermission;
 
   DetoxState({
     required this.startHour,
@@ -18,6 +19,7 @@ class DetoxState {
     required this.isScheduled,
     required this.isActive,
     required this.canScheduleExact,
+    required this.hasOverlayPermission,
   });
 
   factory DetoxState.fromMap(Map<Object?, Object?> map) {
@@ -29,6 +31,7 @@ class DetoxState {
       isScheduled: map['isScheduled'] as bool? ?? false,
       isActive: map['isActive'] as bool? ?? false,
       canScheduleExact: map['canScheduleExact'] as bool? ?? true,
+      hasOverlayPermission: map['hasOverlayPermission'] as bool? ?? false,
     );
   }
 }
@@ -93,7 +96,16 @@ class DetoxManager {
     try {
       await _methodChannel.invokeMethod('requestExactAlarmPermission');
     } catch (e) {
-      debugPrint("Error requesting permission: $e");
+      debugPrint("Error requesting exact alarm permission: $e");
+    }
+  }
+
+  /// Requests the SYSTEM_ALERT_WINDOW (overlay) permission.
+  static Future<void> requestOverlayPermission() async {
+    try {
+      await _methodChannel.invokeMethod('requestOverlayPermission');
+    } catch (e) {
+      debugPrint("Error requesting overlay permission: $e");
     }
   }
 }

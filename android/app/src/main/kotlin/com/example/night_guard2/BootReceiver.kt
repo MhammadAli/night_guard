@@ -23,6 +23,18 @@ class BootReceiver : BroadcastReceiver() {
                 Log.d(TAG, "Detox is scheduled. Rescheduling alarms after boot/update.")
                 val scheduler = DetoxScheduler(context)
                 scheduler.schedule()
+                
+                if (prefs.isActive) {
+                    Log.d(TAG, "Detox is active upon boot. Restoring overlay.")
+                    try {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            context, 
+                            Intent(context, DetoxOverlayService::class.java)
+                        )
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to start overlay service on boot", e)
+                    }
+                }
             } else {
                 Log.d(TAG, "Detox is not scheduled. No action needed.")
             }

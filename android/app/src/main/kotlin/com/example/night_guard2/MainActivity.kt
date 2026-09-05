@@ -3,6 +3,7 @@ package com.example.night_guard2
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -42,6 +43,13 @@ class MainActivity : FlutterActivity() {
 
                     val scheduler = DetoxScheduler(this)
                     scheduler.cancelAlarms()
+                    
+                    try {
+                        stopService(Intent(this, DetoxOverlayService::class.java))
+                    } catch (e: Exception) {
+                        // Ignore
+                    }
+                    
                     result.success(true)
                 }
                 "getDetoxState" -> {
@@ -54,6 +62,8 @@ class MainActivity : FlutterActivity() {
                         true
                     }
 
+                    val hasOverlayPermission = Settings.canDrawOverlays(this)
+
                     val state = mapOf(
                         "startHour" to prefs.startHour,
                         "startMinute" to prefs.startMinute,
@@ -61,7 +71,8 @@ class MainActivity : FlutterActivity() {
                         "endMinute" to prefs.endMinute,
                         "isScheduled" to prefs.isScheduled,
                         "isActive" to prefs.isActive,
-                        "canScheduleExact" to canScheduleExact
+                        "canScheduleExact" to canScheduleExact,
+                        "hasOverlayPermission" to hasOverlayPermission
                     )
                     result.success(state)
                 }
@@ -72,6 +83,16 @@ class MainActivity : FlutterActivity() {
                             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
                             startActivity(intent)
                         }
+                    }
+                    result.success(null)
+                }
+                "requestOverlayPermission" -> {
+                    if (!Settings.canDrawOverlays(this)) {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
                     }
                     result.success(null)
                 }

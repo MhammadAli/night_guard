@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 
 class DetoxAlarmReceiver : BroadcastReceiver() {
     companion object {
@@ -34,12 +35,26 @@ class DetoxAlarmReceiver : BroadcastReceiver() {
                 DetoxScheduler.ACTION_DETOX_START -> {
                     Log.d(TAG, "Detox Session Started!")
                     prefs.isActive = true
+                    
+                    try {
+                        ContextCompat.startForegroundService(context, Intent(context, DetoxOverlayService::class.java))
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to start overlay service", e)
+                    }
+
                     // Notify Flutter UI if it is running
                     DetoxEventStreamHandler.sendEvent("SESSION_STARTED")
                 }
                 DetoxScheduler.ACTION_DETOX_END -> {
                     Log.d(TAG, "Detox Session Ended!")
                     prefs.isActive = false
+                    
+                    try {
+                        context.stopService(Intent(context, DetoxOverlayService::class.java))
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to stop overlay service", e)
+                    }
+
                     // Notify Flutter UI if it is running
                     DetoxEventStreamHandler.sendEvent("SESSION_ENDED")
                 }
