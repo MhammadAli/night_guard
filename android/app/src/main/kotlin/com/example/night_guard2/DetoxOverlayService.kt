@@ -18,6 +18,10 @@ import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 
+import android.os.Handler
+import android.os.Looper
+import android.widget.TextView
+
 class DetoxOverlayService : Service() {
     companion object {
         private const val TAG = "DetoxOverlayService"
@@ -30,6 +34,11 @@ class DetoxOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
+    
+    private var countdownText: TextView? = null
+    private var endsAtText: TextView? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var timerRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +82,8 @@ class DetoxOverlayService : Service() {
         
         inflater.inflate(R.layout.overlay_detox, wrapper, true)
         overlayView = wrapper
+        countdownText = wrapper.findViewById(R.id.countdown_text)
+        endsAtText = wrapper.findViewById(R.id.ends_at_text)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -96,15 +107,68 @@ class DetoxOverlayService : Service() {
         try {
             windowManager.addView(overlayView, params)
             Log.d(TAG, "Overlay added successfully")
+            startTimer()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add overlay view", e)
         }
+    }
+
+    private fun startTimer() {
+        val prefs = DetoxPreferences(this)
+        
+        val endHour = prefs.endHour
+        val endMinute = prefs.endMinute
+        val isPm = endHour >= 12
+        val displayHour = if (endHour % 12 == 0) 12 else endHour % 12
+        val amPm = if (isPm) "PM" else "AM"
+        endsAtText?.text = String.format("Session ends at %02d:%02d %s", displayHour, endMinute, amPm)
+
+        timerRunnable = object : Runnable {
+            override fun run() {
+                val now = java.util.Calendar.getInstance()
+                
+                var target = java.util.Calendar.getInstance()
+                target.set(java.util.Calendar.HOUR_OF_DAY, endHour)
+                target.set(java.util.Calendar.MINUTE, endMinute)
+                target.set(java.util.Calendar.SECOND, 0)
+                
+                val startMin = prefs.startHour * 60 + prefs.startMinute
+                val endMin = endHour * 60 + endMinute
+                val crossesMidnight = startMin > endMin || (startMin == endMin && prefs.startMinute > endMinute)
+                
+                if (crossesMidnight) {
+                    val nowHour = now.get(java.util.Calendar.HOUR_OF_DAY)
+                    val nowMin = now.get(java.util.Calendar.MINUTE)
+                    if (nowHour > endHour || (nowHour == endHour && nowMin >= endMinute)) {
+                        target.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                } else {
+                    if (now.after(target)) {
+                        target.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+
+                val diffMillis = target.timeInMillis - now.timeInMillis
+                if (diffMillis <= 0) {
+                    countdownText?.text = "00:00:00"
+                } else {
+                    val hours = (diffMillis / (1000 * 60 * 60)) % 24
+                    val minutes = (diffMillis / (1000 * 60)) % 60
+                    val seconds = (diffMillis / 1000) % 60
+                    countdownText?.text = String.format("%02d:%02d:%02d", hours, minutes, seconds)
+                }
+                
+                handler.postDelayed(this, 1000)
+            }
+        }
+        handler.post(timerRunnable!!)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         Log.d(TAG, "onDestroy")
         isRunning = false
+        timerRunnable?.let { handler.removeCallbacks(it) }
         if (overlayView != null) {
             try {
                 windowManager.removeView(overlayView)
