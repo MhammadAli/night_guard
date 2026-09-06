@@ -60,9 +60,9 @@ class DetoxAlarmReceiver : BroadcastReceiver() {
                 }
             }
             
-            // Reschedule for the next day immediately
+            // Reschedule for the next day immediately, indicating this is from an alarm
             val scheduler = DetoxScheduler(context)
-            scheduler.schedule()
+            scheduler.schedule(isFromAlarm = true)
             
         } finally {
             if (wakeLock.isHeld) {

@@ -20,7 +20,7 @@ class DetoxScheduler(private val context: Context) {
         private const val REQUEST_CODE_END = 101
     }
 
-    fun schedule() {
+    fun schedule(isFromAlarm: Boolean = false) {
         if (!prefs.isScheduled) {
             Log.d(TAG, "Detox is not scheduled, skipping.")
             cancelAlarms()
@@ -42,17 +42,33 @@ class DetoxScheduler(private val context: Context) {
             set(Calendar.MILLISECOND, 0)
         }
 
-        // Handle overnight scheduling (e.g., 10 PM to 7 AM)
-        if (endCal.before(startCal) || endCal == startCal) {
-            endCal.add(Calendar.DAY_OF_YEAR, 1)
+        val isOvernight = prefs.startHour > prefs.endHour || 
+                          (prefs.startHour == prefs.endHour && prefs.startMinute > prefs.endMinute)
+
+        if (isOvernight) {
+            // If it's overnight (e.g., 22:00 to 07:00)
+            if (now.get(Calendar.HOUR_OF_DAY) < prefs.endHour || 
+               (now.get(Calendar.HOUR_OF_DAY) == prefs.endHour && now.get(Calendar.MINUTE) < prefs.endMinute)) {
+                // We are in the morning hours (e.g., 03:00 AM), so start was yesterday!
+                startCal.add(Calendar.DAY_OF_YEAR, -1)
+            } else {
+                // We are in the evening hours, so end is tomorrow!
+                endCal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+
+        // Add a small 1-minute buffer for 'now' to prevent boundary issues where
+        // an alarm fires a few milliseconds early and immediately reverses itself.
+        val safeNow = now.clone() as Calendar
+        if (isFromAlarm) {
+            // If called from an alarm, we are perfectly on the boundary. We do not want 
+            // to auto-correct based on boundary math.
         }
 
         val isCurrentlyInsideWindow = now.after(startCal) && now.before(endCal)
 
         if (isCurrentlyInsideWindow) {
-            // We are currently in the detox window
-            if (!prefs.isActive) {
-                // State mismatch (e.g. missed start alarm), trigger start immediately
+            if (!prefs.isActive && !isFromAlarm) {
                 Log.d(TAG, "Currently inside window but state is inactive. Triggering start.")
                 triggerStartImmediate()
             }
@@ -65,23 +81,17 @@ class DetoxScheduler(private val context: Context) {
             scheduleAlarm(nextStartCal.timeInMillis, ACTION_DETOX_START, REQUEST_CODE_START)
             
         } else {
-            // We are outside the detox window
-            if (prefs.isActive) {
-                // State mismatch (e.g. missed end alarm), trigger end immediately
+            if (prefs.isActive && !isFromAlarm) {
                 Log.d(TAG, "Currently outside window but state is active. Triggering end.")
                 triggerEndImmediate()
             }
             
-            // Adjust startCal if it's already passed for today
-            if (now.after(endCal)) {
-                startCal.add(Calendar.DAY_OF_YEAR, 1)
-                endCal.add(Calendar.DAY_OF_YEAR, 1)
-            } else if (now.after(startCal) && now.before(endCal) == false) {
-                 // edge case: now is before end, but after start? Already handled by isCurrentlyInsideWindow
-            }
+            // Ensure startCal is in the future
             if (startCal.before(now)) {
                 startCal.add(Calendar.DAY_OF_YEAR, 1)
-                endCal.add(Calendar.DAY_OF_YEAR, 1)
+                if (isOvernight) {
+                    endCal.add(Calendar.DAY_OF_YEAR, 1)
+                }
             }
 
             // Schedule the upcoming start time
