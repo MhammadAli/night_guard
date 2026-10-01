@@ -105,9 +105,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   Widget _buildActiveState(BuildContext context, DetoxCubitState state) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
           ScaleTransition(
             scale: _pulseAnimation,
             child: const Icon(Icons.shield, size: 100, color: Colors.red),
@@ -141,15 +142,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             style: TextStyle(fontSize: 14, color: Colors.black38),
           ),
         ],
+        ),
       ),
     );
   }
 
   Widget _buildInactiveState(BuildContext context, DetoxCubitState state) {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
           Icon(Icons.shield_outlined, size: 80, color: Colors.green.shade300),
           const SizedBox(height: 24),
           Text(
@@ -217,6 +220,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             ),
           ],
         ],
+        ),
       ),
     );
   }
