@@ -60,8 +60,8 @@ class DetoxOverlayService : Service() {
         
         if (penalty) {
             isPenaltyMode = true
-            // 15 seconds from now
-            penaltyEndTime = System.currentTimeMillis() + (15 * 1000)
+            // 1 second from now
+            penaltyEndTime = System.currentTimeMillis() + (1 * 1000)
         }
 
         if (!isRunning) {

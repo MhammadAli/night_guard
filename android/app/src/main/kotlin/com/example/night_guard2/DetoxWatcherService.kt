@@ -89,8 +89,10 @@ class DetoxWatcherService : Service() {
         
         if (isUninstalling || isDeviceAdmin || isAppInfo) {
             val now = System.currentTimeMillis()
-            // Debounce: don't trigger if we just triggered within the last 15 seconds
-            if (now - lastTriggeredTime < 15000) {
+            // Aggressive lock loop: almost no debounce (500ms)
+            // This will instantly lock the device every time they wake the screen
+            // while on the deactivation page, making it impossible to click the button.
+            if (now - lastTriggeredTime < 500) {
                 return
             }
             lastTriggeredTime = now
