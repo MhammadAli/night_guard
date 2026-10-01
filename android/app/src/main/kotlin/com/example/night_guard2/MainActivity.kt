@@ -10,6 +10,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import android.app.AppOpsManager
 
 class MainActivity : FlutterActivity() {
     private val METHOD_CHANNEL = "com.example.night_guard2/detox_methods"
@@ -84,6 +85,28 @@ class MainActivity : FlutterActivity() {
                     }
 
                     val hasOverlayPermission = Settings.canDrawOverlays(this)
+                    
+                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                    val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
+                    val hasAdminPermission = dpm.isAdminActive(compName)
+
+                    val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+                    } else {
+                        appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
+                    }
+                    val hasUsageStatsPermission = mode == AppOpsManager.MODE_ALLOWED
+
+                    // Start the watcher service if we have permissions and it's not already running
+                    if (hasUsageStatsPermission && hasAdminPermission) {
+                        val watcherIntent = Intent(this, DetoxWatcherService::class.java)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(watcherIntent)
+                        } else {
+                            startService(watcherIntent)
+                        }
+                    }
 
                     val state = mapOf(
                         "startHour" to prefs.startHour,
@@ -93,7 +116,9 @@ class MainActivity : FlutterActivity() {
                         "isScheduled" to prefs.isScheduled,
                         "isActive" to prefs.isActive,
                         "canScheduleExact" to canScheduleExact,
-                        "hasOverlayPermission" to hasOverlayPermission
+                        "hasOverlayPermission" to hasOverlayPermission,
+                        "hasAdminPermission" to hasAdminPermission,
+                        "hasUsageStatsPermission" to hasUsageStatsPermission
                     )
                     result.success(state)
                 }
@@ -115,6 +140,20 @@ class MainActivity : FlutterActivity() {
                         )
                         startActivity(intent)
                     }
+                    result.success(null)
+                }
+                "requestAdminPermission" -> {
+                    val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
+                    val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                        putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, compName)
+                        putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "This permission is required to prevent the app from being uninstalled during a detox session.")
+                    }
+                    startActivity(intent)
+                    result.success(null)
+                }
+                "requestUsageStatsPermission" -> {
+                    val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                    startActivity(intent)
                     result.success(null)
                 }
                 else -> result.notImplemented()

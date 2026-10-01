@@ -36,6 +36,8 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
           startTime: TimeOfDay(hour: nativeState.startHour, minute: nativeState.startMinute),
           endTime: TimeOfDay(hour: nativeState.endHour, minute: nativeState.endMinute),
           hasOverlayPermission: nativeState.hasOverlayPermission,
+          hasAdminPermission: nativeState.hasAdminPermission,
+          hasUsageStatsPermission: nativeState.hasUsageStatsPermission,
           canScheduleExact: nativeState.canScheduleExact,
           isLoading: false,
         ));
@@ -124,6 +126,16 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
   /// Requests exact alarm permission
   Future<void> requestExactAlarmPermission() async {
     await DetoxManager.requestExactAlarmPermission();
+  }
+
+  /// Requests device admin permission
+  Future<void> requestAdminPermission() async {
+    await DetoxManager.requestAdminPermission();
+  }
+
+  /// Requests usage stats permission
+  Future<void> requestUsageStatsPermission() async {
+    await DetoxManager.requestUsageStatsPermission();
   }
 
   void _handleNativeEvent(String event) {

@@ -38,6 +38,28 @@ class BootReceiver : BroadcastReceiver() {
             } else {
                 Log.d(TAG, "Detox is not scheduled. No action needed.")
             }
+
+            // Always start watcher if permissions are granted
+            try {
+                val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                val hasAdmin = dpm.isAdminActive(android.content.ComponentName(context, DetoxDeviceAdminReceiver::class.java))
+                
+                val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+                val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+                } else {
+                    appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+                }
+                
+                if (hasAdmin && mode == android.app.AppOpsManager.MODE_ALLOWED) {
+                    androidx.core.content.ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, DetoxWatcherService::class.java)
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start watcher service on boot", e)
+            }
         }
     }
 }

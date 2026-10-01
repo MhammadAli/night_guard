@@ -10,6 +10,8 @@ class DetoxState {
   final bool isActive;
   final bool canScheduleExact;
   final bool hasOverlayPermission;
+  final bool hasAdminPermission;
+  final bool hasUsageStatsPermission;
 
   DetoxState({
     required this.startHour,
@@ -20,6 +22,8 @@ class DetoxState {
     required this.isActive,
     required this.canScheduleExact,
     required this.hasOverlayPermission,
+    required this.hasAdminPermission,
+    required this.hasUsageStatsPermission,
   });
 
   factory DetoxState.fromMap(Map<Object?, Object?> map) {
@@ -32,6 +36,8 @@ class DetoxState {
       isActive: map['isActive'] as bool? ?? false,
       canScheduleExact: map['canScheduleExact'] as bool? ?? true,
       hasOverlayPermission: map['hasOverlayPermission'] as bool? ?? false,
+      hasAdminPermission: map['hasAdminPermission'] as bool? ?? false,
+      hasUsageStatsPermission: map['hasUsageStatsPermission'] as bool? ?? false,
     );
   }
 }
@@ -106,6 +112,24 @@ class DetoxManager {
       await _methodChannel.invokeMethod('requestOverlayPermission');
     } catch (e) {
       debugPrint("Error requesting overlay permission: $e");
+    }
+  }
+
+  /// Requests the Device Administrator permission to prevent uninstallation.
+  static Future<void> requestAdminPermission() async {
+    try {
+      await _methodChannel.invokeMethod('requestAdminPermission');
+    } catch (e) {
+      debugPrint("Error requesting admin permission: $e");
+    }
+  }
+
+  /// Requests the Usage Stats permission to monitor for uninstallation.
+  static Future<void> requestUsageStatsPermission() async {
+    try {
+      await _methodChannel.invokeMethod('requestUsageStatsPermission');
+    } catch (e) {
+      debugPrint("Error requesting usage stats permission: $e");
     }
   }
 }

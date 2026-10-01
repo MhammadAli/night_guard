@@ -6,6 +6,8 @@ class DetoxCubitState {
   final TimeOfDay startTime;
   final TimeOfDay endTime;
   final bool hasOverlayPermission;
+  final bool hasAdminPermission;
+  final bool hasUsageStatsPermission;
   final bool canScheduleExact;
   final bool isLoading;
   final String? error;
@@ -16,6 +18,8 @@ class DetoxCubitState {
     this.startTime = const TimeOfDay(hour: 22, minute: 0), // Default 10 PM
     this.endTime = const TimeOfDay(hour: 7, minute: 0),   // Default 7 AM
     this.hasOverlayPermission = false,
+    this.hasAdminPermission = false,
+    this.hasUsageStatsPermission = false,
     this.canScheduleExact = true,
     this.isLoading = true,
     this.error,
@@ -27,6 +31,8 @@ class DetoxCubitState {
     TimeOfDay? startTime,
     TimeOfDay? endTime,
     bool? hasOverlayPermission,
+    bool? hasAdminPermission,
+    bool? hasUsageStatsPermission,
     bool? canScheduleExact,
     bool? isLoading,
     String? error,
@@ -37,6 +43,8 @@ class DetoxCubitState {
       startTime: startTime ?? this.startTime,
       endTime: endTime ?? this.endTime,
       hasOverlayPermission: hasOverlayPermission ?? this.hasOverlayPermission,
+      hasAdminPermission: hasAdminPermission ?? this.hasAdminPermission,
+      hasUsageStatsPermission: hasUsageStatsPermission ?? this.hasUsageStatsPermission,
       canScheduleExact: canScheduleExact ?? this.canScheduleExact,
       isLoading: isLoading ?? this.isLoading,
       error: error, // explicitly pass or let it clear if null not passed
@@ -51,6 +59,8 @@ class DetoxCubitState {
       startTime: startTime,
       endTime: endTime,
       hasOverlayPermission: hasOverlayPermission,
+      hasAdminPermission: hasAdminPermission,
+      hasUsageStatsPermission: hasUsageStatsPermission,
       canScheduleExact: canScheduleExact,
       isLoading: isLoading,
       error: null,
@@ -67,6 +77,8 @@ class DetoxCubitState {
       other.startTime == startTime &&
       other.endTime == endTime &&
       other.hasOverlayPermission == hasOverlayPermission &&
+      other.hasAdminPermission == hasAdminPermission &&
+      other.hasUsageStatsPermission == hasUsageStatsPermission &&
       other.canScheduleExact == canScheduleExact &&
       other.isLoading == isLoading &&
       other.error == error;
@@ -79,6 +91,8 @@ class DetoxCubitState {
       startTime.hashCode ^
       endTime.hashCode ^
       hasOverlayPermission.hashCode ^
+      hasAdminPermission.hashCode ^
+      hasUsageStatsPermission.hashCode ^
       canScheduleExact.hashCode ^
       isLoading.hashCode ^
       error.hashCode;
