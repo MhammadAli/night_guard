@@ -12,6 +12,7 @@ class DetoxState {
   final bool hasOverlayPermission;
   final bool hasAdminPermission;
   final bool hasUsageStatsPermission;
+  final bool isIgnoringBatteryOptimizations;
 
   DetoxState({
     required this.startHour,
@@ -24,6 +25,7 @@ class DetoxState {
     required this.hasOverlayPermission,
     required this.hasAdminPermission,
     required this.hasUsageStatsPermission,
+    required this.isIgnoringBatteryOptimizations,
   });
 
   factory DetoxState.fromMap(Map<Object?, Object?> map) {
@@ -38,6 +40,7 @@ class DetoxState {
       hasOverlayPermission: map['hasOverlayPermission'] as bool? ?? false,
       hasAdminPermission: map['hasAdminPermission'] as bool? ?? false,
       hasUsageStatsPermission: map['hasUsageStatsPermission'] as bool? ?? false,
+      isIgnoringBatteryOptimizations: map['isIgnoringBatteryOptimizations'] as bool? ?? false,
     );
   }
 }
@@ -130,6 +133,15 @@ class DetoxManager {
       await _methodChannel.invokeMethod('requestUsageStatsPermission');
     } catch (e) {
       debugPrint("Error requesting usage stats permission: $e");
+    }
+  }
+
+  /// Requests to ignore battery optimizations to keep the app running in background.
+  static Future<void> requestIgnoreBatteryOptimizations() async {
+    try {
+      await _methodChannel.invokeMethod('requestIgnoreBatteryOptimizations');
+    } catch (e) {
+      debugPrint("Error requesting ignore battery optimizations: $e");
     }
   }
 }

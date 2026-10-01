@@ -264,6 +264,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ));
     }
 
+    if (!state.isIgnoringBatteryOptimizations) {
+      warnings.add(_warningCard(
+        "Action Required",
+        "Disable battery optimizations to prevent the app from being killed in the background.",
+        "Grant",
+        () => context.read<DetoxCubit>().requestIgnoreBatteryOptimizations()
+      ));
+    }
+
     if (warnings.isEmpty) return const SizedBox.shrink();
 
     return Column(children: warnings);

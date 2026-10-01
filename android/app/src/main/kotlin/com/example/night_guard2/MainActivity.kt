@@ -98,6 +98,13 @@ class MainActivity : FlutterActivity() {
                     }
                     val hasUsageStatsPermission = mode == AppOpsManager.MODE_ALLOWED
 
+                    val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    val isIgnoringBatteryOptimizations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        pm.isIgnoringBatteryOptimizations(packageName)
+                    } else {
+                        true
+                    }
+
                     // Start the watcher service if we have permissions and it's not already running
                     if (hasUsageStatsPermission && hasAdminPermission) {
                         val watcherIntent = Intent(this, DetoxWatcherService::class.java)
@@ -118,7 +125,8 @@ class MainActivity : FlutterActivity() {
                         "canScheduleExact" to canScheduleExact,
                         "hasOverlayPermission" to hasOverlayPermission,
                         "hasAdminPermission" to hasAdminPermission,
-                        "hasUsageStatsPermission" to hasUsageStatsPermission
+                        "hasUsageStatsPermission" to hasUsageStatsPermission,
+                        "isIgnoringBatteryOptimizations" to isIgnoringBatteryOptimizations
                     )
                     result.success(state)
                 }
@@ -154,6 +162,14 @@ class MainActivity : FlutterActivity() {
                 "requestUsageStatsPermission" -> {
                     val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                     startActivity(intent)
+                    result.success(null)
+                }
+                "requestIgnoreBatteryOptimizations" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        intent.data = Uri.parse("package:$packageName")
+                        startActivity(intent)
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

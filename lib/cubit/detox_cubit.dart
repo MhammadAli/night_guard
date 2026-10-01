@@ -38,6 +38,7 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
           hasOverlayPermission: nativeState.hasOverlayPermission,
           hasAdminPermission: nativeState.hasAdminPermission,
           hasUsageStatsPermission: nativeState.hasUsageStatsPermission,
+          isIgnoringBatteryOptimizations: nativeState.isIgnoringBatteryOptimizations,
           canScheduleExact: nativeState.canScheduleExact,
           isLoading: false,
         ));
@@ -136,6 +137,11 @@ class DetoxCubit extends Cubit<DetoxCubitState> {
   /// Requests usage stats permission
   Future<void> requestUsageStatsPermission() async {
     await DetoxManager.requestUsageStatsPermission();
+  }
+
+  /// Requests to ignore battery optimizations
+  Future<void> requestIgnoreBatteryOptimizations() async {
+    await DetoxManager.requestIgnoreBatteryOptimizations();
   }
 
   void _handleNativeEvent(String event) {
