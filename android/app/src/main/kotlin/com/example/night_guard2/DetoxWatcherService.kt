@@ -50,6 +50,13 @@ class DetoxWatcherService : Service() {
         
         watcherRunnable = object : Runnable {
             override fun run() {
+                // When DetoxAccessibilityService is connected, it handles zero-latency real-time
+                // interception. Keep watcher in low-frequency check (2000ms) as a resilient watchdog.
+                if (DetoxAccessibilityService.instance != null) {
+                    handler.postDelayed(this, 2000)
+                    return
+                }
+
                 val now = System.currentTimeMillis()
                 // Check events up to 1 hour ago just in case we missed some, but UsageStats usually keeps recent events
                 val events = usm.queryEvents(now - 60000, now)
@@ -86,8 +93,9 @@ class DetoxWatcherService : Service() {
         val isUninstalling = isPackageInstaller && cls.contains("UninstallerActivity", ignoreCase = true)
         val isDeviceAdmin = isSettings && (cls.contains("DeviceAdmin", ignoreCase = true) || cls.contains("DeviceAdminAdd", ignoreCase = true) || cls.contains("DeviceAdminSettings", ignoreCase = true))
         val isAppInfo = isSettings && (cls.contains("InstalledAppDetails", ignoreCase = true) || cls.contains("AppInfo", ignoreCase = true))
+        val isAccessibility = isSettings && (cls.contains("ToggleAccessibility", ignoreCase = true) || cls.contains("AccessibilityDetails", ignoreCase = true))
         
-        if (isUninstalling || isDeviceAdmin || isAppInfo) {
+        if (isUninstalling || isDeviceAdmin || isAppInfo || isAccessibility) {
             val now = System.currentTimeMillis()
             // Aggressive lock loop: almost no debounce (500ms)
             // This will instantly lock the device every time they wake the screen

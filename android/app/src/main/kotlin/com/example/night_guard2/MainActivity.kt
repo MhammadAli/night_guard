@@ -11,10 +11,29 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import android.app.AppOpsManager
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
 
 class MainActivity : FlutterActivity() {
     private val METHOD_CHANNEL = "com.example.night_guard2/detox_methods"
     private val EVENT_CHANNEL = "com.example.night_guard2/detox_events"
+
+    override fun onResume() {
+        super.onResume()
+        DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val enabledServices = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        val myClassName = DetoxAccessibilityService::class.java.name
+        for (service in enabledServices) {
+            if (service.resolveInfo?.serviceInfo?.name == myClassName || service.id.contains("DetoxAccessibilityService")) {
+                return true
+            }
+        }
+        return false
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -115,6 +134,8 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    val hasAccessibilityPermission = isAccessibilityServiceEnabled()
+
                     val state = mapOf(
                         "startHour" to prefs.startHour,
                         "startMinute" to prefs.startMinute,
@@ -126,11 +147,13 @@ class MainActivity : FlutterActivity() {
                         "hasOverlayPermission" to hasOverlayPermission,
                         "hasAdminPermission" to hasAdminPermission,
                         "hasUsageStatsPermission" to hasUsageStatsPermission,
-                        "isIgnoringBatteryOptimizations" to isIgnoringBatteryOptimizations
+                        "isIgnoringBatteryOptimizations" to isIgnoringBatteryOptimizations,
+                        "hasAccessibilityPermission" to hasAccessibilityPermission
                     )
                     result.success(state)
                 }
                 "requestExactAlarmPermission" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                         if (!alarmManager.canScheduleExactAlarms()) {
@@ -141,6 +164,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "requestOverlayPermission" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
                     if (!Settings.canDrawOverlays(this)) {
                         val intent = Intent(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -151,6 +175,7 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "requestAdminPermission" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
                     val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
                     val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                         putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, compName)
@@ -160,16 +185,24 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "requestUsageStatsPermission" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
                     val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
                     startActivity(intent)
                     result.success(null)
                 }
                 "requestIgnoreBatteryOptimizations" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                         intent.data = Uri.parse("package:$packageName")
                         startActivity(intent)
                     }
+                    result.success(null)
+                }
+                "requestAccessibilityPermission" -> {
+                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    startActivity(intent)
                     result.success(null)
                 }
                 else -> result.notImplemented()

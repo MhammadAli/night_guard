@@ -7,10 +7,12 @@ import android.content.Intent
 class DetoxDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onEnabled(context: Context, intent: Intent) {
         super.onEnabled(context, intent)
+        DetoxPreferences(context).bindAdmin = true
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
         super.onDisabled(context, intent)
+        DetoxPreferences(context).bindAdmin = false
     }
 
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {

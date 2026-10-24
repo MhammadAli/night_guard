@@ -273,6 +273,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ));
     }
 
+    if (!state.hasAccessibilityPermission) {
+      warnings.add(_warningCard(
+        "Action Required",
+        "Enable accessibility service to detect and prevent unauthorized settings tampering.",
+        "Enable",
+        () => context.read<DetoxCubit>().requestAccessibilityPermission()
+      ));
+    }
+
     if (warnings.isEmpty) return const SizedBox.shrink();
 
     return Column(children: warnings);

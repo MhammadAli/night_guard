@@ -13,6 +13,7 @@ class DetoxState {
   final bool hasAdminPermission;
   final bool hasUsageStatsPermission;
   final bool isIgnoringBatteryOptimizations;
+  final bool hasAccessibilityPermission;
 
   DetoxState({
     required this.startHour,
@@ -26,6 +27,7 @@ class DetoxState {
     required this.hasAdminPermission,
     required this.hasUsageStatsPermission,
     required this.isIgnoringBatteryOptimizations,
+    required this.hasAccessibilityPermission,
   });
 
   factory DetoxState.fromMap(Map<Object?, Object?> map) {
@@ -41,6 +43,7 @@ class DetoxState {
       hasAdminPermission: map['hasAdminPermission'] as bool? ?? false,
       hasUsageStatsPermission: map['hasUsageStatsPermission'] as bool? ?? false,
       isIgnoringBatteryOptimizations: map['isIgnoringBatteryOptimizations'] as bool? ?? false,
+      hasAccessibilityPermission: map['hasAccessibilityPermission'] as bool? ?? false,
     );
   }
 }
@@ -142,6 +145,15 @@ class DetoxManager {
       await _methodChannel.invokeMethod('requestIgnoreBatteryOptimizations');
     } catch (e) {
       debugPrint("Error requesting ignore battery optimizations: $e");
+    }
+  }
+
+  /// Requests the Accessibility Service permission.
+  static Future<void> requestAccessibilityPermission() async {
+    try {
+      await _methodChannel.invokeMethod('requestAccessibilityPermission');
+    } catch (e) {
+      debugPrint("Error requesting accessibility permission: $e");
     }
   }
 }

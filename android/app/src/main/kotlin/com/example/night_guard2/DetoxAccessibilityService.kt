@@ -1,0 +1,403 @@
+package com.example.night_guard2
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+class DetoxAccessibilityService : AccessibilityService() {
+
+    companion object {
+        private const val TAG = "DetoxAccessibility"
+        var instance: DetoxAccessibilityService? = null
+            private set
+
+        var isDoingSettingPermissionRequest: Boolean = false
+    }
+
+    private var lastTriggerTime = 0L
+    private val preventUninstallDefaultMessage = "Settings modification is restricted by Night Guard."
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        Log.d(TAG, "DetoxAccessibilityService connected")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+
+        val eventType = event.eventType
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+
+            val isContentChanged = (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            val rootNode = rootInActiveWindow
+            val sourceNode = event.source
+
+            blockSettings(
+                isContentChanged = isContentChanged,
+                eventData = event,
+                rootNode = rootNode,
+                sourceNode = sourceNode
+            )
+        }
+    }
+
+    private fun blockSettings(
+        isContentChanged: Boolean,
+        eventData: AccessibilityEvent,
+        rootNode: AccessibilityNodeInfo?,
+        sourceNode: AccessibilityNodeInfo?
+    ): Boolean {
+        // Guard 1: Onboarding / Setting permissions mode
+        if (isDoingSettingPermissionRequest) {
+            return false
+        }
+
+        val prefs = DetoxPreferences(this)
+        // Guard 2: Only enforce if Admin is bound, oneDayBindAdmin is active, or Session is active
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? android.app.admin.DevicePolicyManager
+        val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
+        val adminActive = dpm?.isAdminActive(compName) ?: false
+
+        val shouldEnforce = adminActive || prefs.bindAdmin || prefs.oneDayBindAdmin || prefs.isActive
+        if (!shouldEnforce) {
+            return false
+        }
+
+        val packageName = eventData.packageName?.toString()?.lowercase() ?: ""
+        val className = eventData.className?.toString() ?: ""
+        val screenText = eventData.text.joinToString(" ") { it?.toString() ?: "" }.lowercase()
+
+        // ------------------------------------------------------------------------
+        // VECTOR 1: Intercepting Device Admin Deactivation Screen
+        // ------------------------------------------------------------------------
+        if (packageName == "com.android.settings") {
+            val isDeviceAdminClass = className.contains("DeviceAdminSettingsActivity", ignoreCase = true) ||
+                    className.contains("DeviceAdminAdd", ignoreCase = true) ||
+                    className == "com.android.settings.SubSettings"
+
+            if (isDeviceAdminClass) {
+                if (screenText.contains("device admin apps") ||
+                    screenText.contains("security & privacy") ||
+                    screenText.contains("device admin")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Device Administrator deactivation is locked by Night Guard.", 0x3B)
+                }
+            }
+
+            // Check for the "Deactivate" action button view ID directly
+            val actionBtnNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.settings:id/action_button")
+            val adminNameNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.settings:id/admin_name")
+            if (!actionBtnNodes.isNullOrEmpty() && !adminNameNodes.isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Device Administrator deactivation is locked by Night Guard.", 0x01)
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 2: Intercepting App Info (Force Stop / Clear Data / Uninstall)
+        // ------------------------------------------------------------------------
+        if (packageName == "com.android.settings") {
+            val isAppDetailsClass = className.contains("InstalledAppDetailsTop", ignoreCase = true) ||
+                    className.contains("AppInfoDashboardFragment", ignoreCase = true) ||
+                    className.contains("AppDetails", ignoreCase = true) ||
+                    className.contains("InstalledAppDetails", ignoreCase = true) ||
+                    className.contains("AppInfo", ignoreCase = true)
+
+            if (isAppDetailsClass) {
+                if (screenText.contains("night_guard") ||
+                    screenText.contains("night guard") ||
+                    containsText(rootNode, "night_guard") ||
+                    containsText(rootNode, "night guard")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Night Guard settings cannot be modified during active sessions.", 0x02)
+                }
+            }
+
+            // Inspect header view IDs that display the target application's name
+            var headerNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.settings:id/entity_header_title")
+            if (headerNodes.isNullOrEmpty()) {
+                headerNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.settings:id/app_detail_title")
+            }
+
+            headerNodes?.forEach { node ->
+                val title = node.text?.toString()?.lowercase() ?: ""
+                if (title.contains("night_guard") || title.contains("night guard")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Night Guard settings cannot be modified during active sessions.", 0x01)
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 8: Intercepting Accessibility Service Deactivation
+        // ------------------------------------------------------------------------
+        if (packageName == "com.android.settings") {
+            val isAccessibilityToggleClass = className.contains("ToggleAccessibilityServicePreferenceFragment", ignoreCase = true) ||
+                    className.contains("AccessibilityDetailsSettingsFragment", ignoreCase = true) ||
+                    className.contains("ToggleFeaturePreferenceFragment", ignoreCase = true) ||
+                    className.contains("ToggleScreenMagnificationPreferenceFragment", ignoreCase = true) ||
+                    (className.contains("SubSettings", ignoreCase = true) && 
+                     (screenText.contains("use night_guard") || screenText.contains("use night guard") || screenText.contains("night_guard2 shortcut")))
+
+            val mentionsNightGuard = screenText.contains("night_guard") || screenText.contains("night guard") ||
+                    containsText(rootNode, "night_guard") || containsText(rootNode, "night guard") ||
+                    sourceNode?.text?.toString()?.lowercase()?.contains("night_guard") == true ||
+                    sourceNode?.text?.toString()?.lowercase()?.contains("night guard") == true
+
+            val isUseNightGuard = screenText.contains("use night_guard") || screenText.contains("use night guard") ||
+                    containsText(rootNode, "use night_guard") || containsText(rootNode, "use night guard")
+
+            // 1. Entering or viewing the toggle screen for Night Guard
+            if ((isAccessibilityToggleClass && mentionsNightGuard) || isUseNightGuard) {
+                return showPuBlankBlockWindowWithReturnTrue("Disabling Accessibility Service is locked by Night Guard.", 0x01)
+            }
+
+            // 2. User clicked "night_guard2" in the downloaded apps accessibility list
+            if (eventData.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && mentionsNightGuard) {
+                val isAccessibilitySettingsList = className.contains("AccessibilitySettings", ignoreCase = true) ||
+                        screenText.contains("accessibility") ||
+                        containsText(rootNode, "downloaded apps") ||
+                        containsText(rootNode, "downloaded services")
+                if (isAccessibilitySettingsList) {
+                    return showPuBlankBlockWindowWithReturnTrue("Disabling Accessibility Service is locked by Night Guard.", 0x01)
+                }
+            }
+
+            // 3. Stop / Turn off confirmation dialog
+            val isStopConfirmation = screenText.contains("stop night_guard") ||
+                    screenText.contains("stop night guard") ||
+                    screenText.contains("turn off night_guard") ||
+                    screenText.contains("turn off night guard") ||
+                    containsText(rootNode, "stop night_guard") ||
+                    containsText(rootNode, "stop night guard") ||
+                    containsText(rootNode, "turn off night_guard") ||
+                    containsText(rootNode, "turn off night guard")
+
+            if (isStopConfirmation) {
+                return showPuBlankBlockWindowWithReturnTrue("Disabling Accessibility Service is locked by Night Guard.", 0x01)
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 5: Intercepting Factory Reset & Preference Clearing
+        // ------------------------------------------------------------------------
+        if (packageName == "com.android.settings") {
+            if (screenText.contains("reset phone") ||
+                screenText.contains("reset all your preferences") ||
+                screenText.contains("erase all data") ||
+                screenText.contains("factory reset") ||
+                containsText(rootNode, "erase all data") ||
+                containsText(rootNode, "reset phone")) {
+                return showPuBlankBlockWindowWithReturnTrue("Factory reset is restricted by Night Guard.", 0x45)
+            }
+
+            val masterClearNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.settings:id/initiate_master_clear")
+            if (!masterClearNodes.isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Factory reset is restricted by Night Guard.", 0x01)
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 6: Intercepting Multi-User / Guest Profile / PrivateSpace
+        // ------------------------------------------------------------------------
+        if (className == "com.android.systemui.user.ui.dialog.UserSwitchDialog" ||
+            className.contains("UserSwitchDialog", ignoreCase = true)) {
+            return showPuBlankBlockWindowWithReturnTrue("Switching user profiles is restricted by Night Guard.", 0x3D)
+        }
+
+        val multiUserNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.systemui:id/multi_user_switch")
+        if (!multiUserNodes.isNullOrEmpty()) {
+            return showPuBlankBlockWindowWithReturnTrue("Switching user profiles is restricted by Night Guard.", 0x3D)
+        }
+
+        if (packageName == "com.android.settings" && 
+            (screenText.contains("privatespace") || containsText(rootNode, "privatespace"))) {
+            return showPuBlankBlockWindowWithReturnTrue("Accessing PrivateSpace is restricted by Night Guard.", 0x3D)
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR: Package Installer Direct Uninstall
+        // ------------------------------------------------------------------------
+        if (packageName == "com.google.android.packageinstaller" || 
+            packageName == "com.android.packageinstaller") {
+            if (className.contains("UninstallerActivity", ignoreCase = true) ||
+                screenText.contains("uninstall") ||
+                containsText(rootNode, "uninstall")) {
+                if (screenText.contains("night_guard") || screenText.contains("night guard") ||
+                    containsText(rootNode, "night_guard") || containsText(rootNode, "night guard")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard is restricted.", 0x01)
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 3: Intercepting Google Play Store Uninstall Flow
+        // ------------------------------------------------------------------------
+        if (packageName == "com.android.vending") {
+            val mentionsApp = screenText.contains("night_guard") || screenText.contains("night guard") ||
+                    containsText(rootNode, "night_guard") || containsText(rootNode, "night guard")
+
+            if (mentionsApp && (screenText.contains("uninstall") || containsText(rootNode, "uninstall"))) {
+                return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard via Google Play is restricted.", 0x13)
+            }
+
+            // Check "Manage apps & device" section
+            val accountNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.vending:id/my_account")
+            if (!accountNodes.isNullOrEmpty()) {
+                if (screenText.contains("manage") && mentionsApp) {
+                    return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard via Google Play is restricted.", 0x13)
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 4: Intercepting Launcher Drag-and-Drop / Long-Press Uninstall
+        // ------------------------------------------------------------------------
+        // Samsung One UI Launcher
+        if (packageName == "com.sec.android.app.launcher" || 
+            packageName == "com.sec.android.app.desktoplauncher") {
+            val uninstallNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/multi_select_uninstall")
+            if (!uninstallNodes.isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard is restricted.", 0x4C)
+            }
+        }
+
+        // AOSP / Pixel / Popular Android Launchers
+        if (packageName == "com.android.launcher3" || 
+            packageName == "com.google.android.apps.nexuslauncher" ||
+            className.contains("DesktopSettingsActivity", ignoreCase = true)) {
+            val removeBtnNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.android.launcher:id/btn_remove") ?:
+                                 rootNode?.findAccessibilityNodeInfosByViewId("com.android.launcher3:id/btn_remove") ?:
+                                 rootNode?.findAccessibilityNodeInfosByViewId("com.google.android.apps.nexuslauncher:id/btn_remove")
+            if (!removeBtnNodes.isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard is restricted.", 0x4C)
+            }
+        }
+
+        // Huawei Home Launcher
+        if (packageName == "com.huawei.android.launcher") {
+            if (screenText.contains("uninstall") || containsText(rootNode, "uninstall")) {
+                if (screenText.contains("night_guard") || screenText.contains("night guard") ||
+                    containsText(rootNode, "night_guard") || containsText(rootNode, "night guard")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard is restricted.", 0x4C)
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------
+        // VECTOR 7: Intercepting OEM App Managers & Second Spaces
+        // ------------------------------------------------------------------------
+        // Xiaomi / MIUI Security
+        if (packageName == "com.miui.securitycenter" || packageName == "com.miui.securitycore") {
+            val miuiDetailNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.miui.securitycenter:id/app_manager_details_applabel")
+            if (!miuiDetailNodes.isNullOrEmpty()) {
+                val appLabel = miuiDetailNodes[0].text?.toString()?.lowercase() ?: ""
+                if (appLabel.contains("night_guard") || appLabel.contains("night guard") ||
+                    screenText.contains("night_guard") || screenText.contains("night guard")) {
+                    return showPuBlankBlockWindowWithReturnTrue("Tampering via device manager is restricted by Night Guard.", 0x01)
+                }
+            }
+            if (className.contains("XSpaceSettingActivity", ignoreCase = true) ||
+                !rootNode?.findAccessibilityNodeInfosByViewId("com.miui.securitycore:id/creteSpace").isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Tampering via Second Space is restricted by Night Guard.", 0x01)
+            }
+        }
+
+        // Samsung Device Care
+        if (packageName == "com.samsung.android.lool") {
+            val storageBtnNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.samsung.android.lool:id/storage_clean_button")
+            val isCleaning = screenText.contains("storage") || screenText.contains("clean") || !storageBtnNodes.isNullOrEmpty()
+            if (isCleaning &&
+                (screenText.contains("night_guard") || screenText.contains("night guard") ||
+                 containsText(rootNode, "night_guard") || containsText(rootNode, "night guard"))) {
+                return showPuBlankBlockWindowWithReturnTrue("Tampering via Device Care is restricted by Night Guard.", 0x01)
+            }
+        }
+
+        // Huawei Optimizer / Phone Manager & Ultra Power Saving
+        if (packageName == "com.huawei.systemmanager") {
+            val superSaveNodes = rootNode?.findAccessibilityNodeInfosByViewId("com.huawei.systemmanager:id/super_save_mode_switch")
+            if (!superSaveNodes.isNullOrEmpty()) {
+                return showPuBlankBlockWindowWithReturnTrue("Bypassing restrictions via Ultra Power Saving is restricted.", 0x01)
+            }
+
+            if (screenText.contains("night_guard") || screenText.contains("night guard") ||
+                containsText(rootNode, "night_guard") || containsText(rootNode, "night guard")) {
+                return showPuBlankBlockWindowWithReturnTrue("Tampering via Huawei Optimizer is restricted by Night Guard.", 0x01)
+            }
+        }
+
+        // Huawei AppGallery
+        if (packageName == "com.huawei.appmarket") {
+            if ((screenText.contains("uninstall") || containsText(rootNode, "uninstall")) &&
+                (screenText.contains("night_guard") || screenText.contains("night guard") ||
+                 containsText(rootNode, "night_guard") || containsText(rootNode, "night guard"))) {
+                return showPuBlankBlockWindowWithReturnTrue("Uninstalling Night Guard via AppGallery is restricted.", 0x13)
+            }
+        }
+
+        // OPPO / ColorOS System Clone
+        if (packageName == "com.coloros.systemclone") {
+            return showPuBlankBlockWindowWithReturnTrue("Tampering via System Clone is restricted by Night Guard.", 0x01)
+        }
+
+        return false
+    }
+
+    private fun containsText(rootNode: AccessibilityNodeInfo?, targetText: String): Boolean {
+        if (rootNode == null) return false
+        val nodes = rootNode.findAccessibilityNodeInfosByText(targetText)
+        return !nodes.isNullOrEmpty()
+    }
+
+    private fun showPuBlankBlockWindowWithReturnTrue(message: String, identifier: Int): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastTriggerTime < 800) {
+            return true
+        }
+        lastTriggerTime = now
+        Log.w(TAG, "Interception triggered! Vector ID: $identifier, Message: $message")
+
+        // Step 1: Simulate GLOBAL_ACTION_BACK and launch Home to redirect the user
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            startActivity(homeIntent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start home intent", e)
+        }
+
+        // Step 2: Display overlay window with warning
+        try {
+            val overlayIntent = Intent(this, DetoxOverlayService::class.java).apply {
+                putExtra("PENALTY_MODE", true)
+                putExtra("WARNING_MESSAGE", message)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(overlayIntent)
+            } else {
+                startService(overlayIntent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start overlay service", e)
+        }
+
+        return true
+    }
+
+    override fun onInterrupt() {
+        Log.w(TAG, "DetoxAccessibilityService interrupted")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        instance = null
+        Log.d(TAG, "DetoxAccessibilityService destroyed")
+    }
+}

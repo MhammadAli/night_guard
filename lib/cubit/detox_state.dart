@@ -9,6 +9,7 @@ class DetoxCubitState {
   final bool hasAdminPermission;
   final bool hasUsageStatsPermission;
   final bool isIgnoringBatteryOptimizations;
+  final bool hasAccessibilityPermission;
   final bool canScheduleExact;
   final bool isLoading;
   final String? error;
@@ -22,6 +23,7 @@ class DetoxCubitState {
     this.hasAdminPermission = false,
     this.hasUsageStatsPermission = false,
     this.isIgnoringBatteryOptimizations = false,
+    this.hasAccessibilityPermission = false,
     this.canScheduleExact = true,
     this.isLoading = true,
     this.error,
@@ -36,6 +38,7 @@ class DetoxCubitState {
     bool? hasAdminPermission,
     bool? hasUsageStatsPermission,
     bool? isIgnoringBatteryOptimizations,
+    bool? hasAccessibilityPermission,
     bool? canScheduleExact,
     bool? isLoading,
     String? error,
@@ -49,6 +52,7 @@ class DetoxCubitState {
       hasAdminPermission: hasAdminPermission ?? this.hasAdminPermission,
       hasUsageStatsPermission: hasUsageStatsPermission ?? this.hasUsageStatsPermission,
       isIgnoringBatteryOptimizations: isIgnoringBatteryOptimizations ?? this.isIgnoringBatteryOptimizations,
+      hasAccessibilityPermission: hasAccessibilityPermission ?? this.hasAccessibilityPermission,
       canScheduleExact: canScheduleExact ?? this.canScheduleExact,
       isLoading: isLoading ?? this.isLoading,
       error: error, // explicitly pass or let it clear if null not passed
@@ -66,6 +70,7 @@ class DetoxCubitState {
       hasAdminPermission: hasAdminPermission,
       hasUsageStatsPermission: hasUsageStatsPermission,
       isIgnoringBatteryOptimizations: isIgnoringBatteryOptimizations,
+      hasAccessibilityPermission: hasAccessibilityPermission,
       canScheduleExact: canScheduleExact,
       isLoading: isLoading,
       error: null,
@@ -85,6 +90,7 @@ class DetoxCubitState {
       other.hasAdminPermission == hasAdminPermission &&
       other.hasUsageStatsPermission == hasUsageStatsPermission &&
       other.isIgnoringBatteryOptimizations == isIgnoringBatteryOptimizations &&
+      other.hasAccessibilityPermission == hasAccessibilityPermission &&
       other.canScheduleExact == canScheduleExact &&
       other.isLoading == isLoading &&
       other.error == error;
@@ -100,6 +106,7 @@ class DetoxCubitState {
       hasAdminPermission.hashCode ^
       hasUsageStatsPermission.hashCode ^
       isIgnoringBatteryOptimizations.hashCode ^
+      hasAccessibilityPermission.hashCode ^
       canScheduleExact.hashCode ^
       isLoading.hashCode ^
       error.hashCode;

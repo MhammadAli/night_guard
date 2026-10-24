@@ -14,6 +14,9 @@ class DetoxPreferences(context: Context) {
         private const val KEY_END_MINUTE = "end_minute"
         private const val KEY_IS_SCHEDULED = "is_scheduled"
         private const val KEY_IS_ACTIVE = "is_active"
+        private const val KEY_BIND_ADMIN = "bind_admin"
+        private const val KEY_ONE_DAY_BIND_ADMIN = "one_day_bind_admin"
+        private const val KEY_IS_DOING_SETUP = "is_doing_setup"
     }
 
     var startHour: Int
@@ -39,6 +42,18 @@ class DetoxPreferences(context: Context) {
     var isActive: Boolean
         get() = prefs.getBoolean(KEY_IS_ACTIVE, false)
         set(value) = prefs.edit().putBoolean(KEY_IS_ACTIVE, value).apply()
+
+    var bindAdmin: Boolean
+        get() = prefs.getBoolean(KEY_BIND_ADMIN, false)
+        set(value) = prefs.edit().putBoolean(KEY_BIND_ADMIN, value).apply()
+
+    var oneDayBindAdmin: Boolean
+        get() = prefs.getBoolean(KEY_ONE_DAY_BIND_ADMIN, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONE_DAY_BIND_ADMIN, value).apply()
+
+    var isDoingSetup: Boolean
+        get() = prefs.getBoolean(KEY_IS_DOING_SETUP, false)
+        set(value) = prefs.edit().putBoolean(KEY_IS_DOING_SETUP, value).apply()
 
     fun clearSchedule() {
         prefs.edit()
