@@ -14,6 +14,7 @@ class DetoxState {
   final bool hasUsageStatsPermission;
   final bool isIgnoringBatteryOptimizations;
   final bool hasAccessibilityPermission;
+  final bool isNoVpnSafeSearchOn;
 
   DetoxState({
     required this.startHour,
@@ -28,6 +29,7 @@ class DetoxState {
     required this.hasUsageStatsPermission,
     required this.isIgnoringBatteryOptimizations,
     required this.hasAccessibilityPermission,
+    this.isNoVpnSafeSearchOn = true,
   });
 
   factory DetoxState.fromMap(Map<Object?, Object?> map) {
@@ -44,6 +46,7 @@ class DetoxState {
       hasUsageStatsPermission: map['hasUsageStatsPermission'] as bool? ?? false,
       isIgnoringBatteryOptimizations: map['isIgnoringBatteryOptimizations'] as bool? ?? false,
       hasAccessibilityPermission: map['hasAccessibilityPermission'] as bool? ?? false,
+      isNoVpnSafeSearchOn: map['isNoVpnSafeSearchOn'] as bool? ?? true,
     );
   }
 }
@@ -100,6 +103,19 @@ class DetoxManager {
     } catch (e) {
       debugPrint("Error getting detox state: $e");
       return null;
+    }
+  }
+
+  /// Sets No-VPN SafeSearch enforcement state.
+  static Future<bool> setNoVpnSafeSearch(bool enabled) async {
+    try {
+      final result = await _methodChannel.invokeMethod<bool>('setNoVpnSafeSearch', {
+        'enabled': enabled,
+      });
+      return result ?? false;
+    } catch (e) {
+      debugPrint("Error setting SafeSearch state: $e");
+      return false;
     }
   }
 

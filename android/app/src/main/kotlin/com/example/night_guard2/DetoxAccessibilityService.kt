@@ -472,7 +472,11 @@ class DetoxAccessibilityService : AccessibilityService() {
             if (focusedNode != null && focusedNode.isEditable) {
                 val text = focusedNode.text?.toString()
                 if (!text.isNullOrBlank()) {
-                    processExtractedContent(text, packageName)
+                    val rawUrlOrQuery = text.trim()
+                    if (handleSafeSearchEnforcement(focusedNode, rawUrlOrQuery, packageName)) {
+                        return
+                    }
+                    processExtractedContent(rawUrlOrQuery, packageName)
                 }
             }
         } catch (e: Exception) {
@@ -495,12 +499,88 @@ class DetoxAccessibilityService : AccessibilityService() {
                     // Optimization #3: Cache working View ID for O(1) instant match
                     BrowserViewIdResolver.cacheWorkingViewId(pkgName, viewId)
 
-                    // Pass extracted raw string to background matching pipeline
+                    // Step 1: SafeSearch Enforcement (Anti-Loop Debounce & In-Tab Injection / Fallback)
+                    if (handleSafeSearchEnforcement(node, rawUrlOrQuery, pkgName)) {
+                        return true
+                    }
+
+                    // Step 2: Pass extracted raw string to background matching pipeline
                     return processExtractedContent(rawUrlOrQuery, pkgName)
                 }
             }
         }
         return false
+    }
+
+    /**
+     * SafeSearch Enforcement Pipeline (BlockerX reversed parity)
+     *
+     * 1. Checks if isNoVpnSafeSearchOn is enabled in DetoxPreferences.
+     * 2. Checks if URL is already compliant with SafeSearch flags.
+     * 3. Transforms non-safe search queries into SafeSearch URL (Google &safe=active, DDG safe.duckduckgo.com, etc.).
+     * 4. Enforces 5000ms debounce window via SafeSearchDebounceManager to prevent reload loops.
+     * 5. Injects URL into Chrome address bar via ACTION_SET_TEXT + ACTION_IME_ENTER on API 30+.
+     * 6. Falls back to explicit ACTION_VIEW Intent with tab reuse flags for other browsers or older Android.
+     */
+    private fun handleSafeSearchEnforcement(
+        node: AccessibilityNodeInfo,
+        rawUrlOrQuery: String,
+        packageName: String
+    ): Boolean {
+        try {
+            val prefs = DetoxPreferences(this)
+            if (!prefs.isNoVpnSafeSearchOn) {
+                return false
+            }
+
+            // If already safe, no redirection is needed
+            if (SafeSearchEngine.isUrlIsSafeUrl(rawUrlOrQuery)) {
+                return false
+            }
+
+            // Generate transformed SafeSearch URL
+            val transformedSafeUrl = SafeSearchEngine.preparedSafeSearchUrl(rawUrlOrQuery)
+            if (transformedSafeUrl.isEmpty() || !SafeSearchEngine.isUrlIsSafeUrl(transformedSafeUrl)) {
+                return false
+            }
+
+            // Debounce check: Prevent infinite reload loops within 5000ms for identical fingerprint
+            val shouldRedirect = SafeSearchDebounceManager.shouldLoadSafeSearchRedirect(
+                rawUrl = rawUrlOrQuery,
+                safeSearchUrl = transformedSafeUrl,
+                packageName = packageName
+            )
+            if (!shouldRedirect) {
+                // Debounced: URL redirect was already dispatched recently for this query
+                return true
+            }
+
+            Log.d(TAG, "Enforcing SafeSearch: '$rawUrlOrQuery' -> '$transformedSafeUrl' on $packageName")
+
+            // Attempt in-tab injection (Chrome on Android 11+ / API 30+)
+            val injected = SafeSearchActionDispatcher.loadSafeSearchUrlInCurrentTab(
+                addressBarNode = node,
+                newSafeSearchUrl = transformedSafeUrl,
+                packageName = packageName
+            )
+
+            if (!injected) {
+                // Fallback: Launch explicit ACTION_VIEW Intent reusing the current tab
+                SafeSearchActionDispatcher.loadSafeUrlFromNormalUrl(
+                    context = this,
+                    safeSearchUrl = transformedSafeUrl,
+                    browserPackage = packageName,
+                    onFailure = {
+                        Log.e(TAG, "SafeSearch fallback intent failed for package: $packageName")
+                    }
+                )
+            }
+
+            return true
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in handleSafeSearchEnforcement", e)
+            return false
+        }
     }
 
     // Safe wrapper around Android findAccessibilityNodeInfosByViewId

@@ -26,6 +26,7 @@ class DetoxPreferences(context: Context) {
         private const val KEY_USER_WHITELIST_NO_EXT = "user_whitelist_no_ext"
         private const val KEY_USER_BLOCKED_WEBSITES = "user_blocked_websites"
         private const val KEY_USER_BLOCKED_KEYWORDS = "user_blocked_keywords"
+        private const val KEY_NO_VPN_SAFE_SEARCH = "no_vpn_safe_search"
     }
 
     var startHour: Int
@@ -99,6 +100,10 @@ class DetoxPreferences(context: Context) {
     var customBlockedKeywords: Set<String>
         get() = prefs.getStringSet(KEY_USER_BLOCKED_KEYWORDS, emptySet()) ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_USER_BLOCKED_KEYWORDS, value).apply()
+
+    var isNoVpnSafeSearchOn: Boolean
+        get() = prefs.getBoolean(KEY_NO_VPN_SAFE_SEARCH, true)
+        set(value) = prefs.edit().putBoolean(KEY_NO_VPN_SAFE_SEARCH, value).apply()
 
     fun clearSchedule() {
         prefs.edit()

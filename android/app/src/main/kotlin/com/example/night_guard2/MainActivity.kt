@@ -158,9 +158,16 @@ class MainActivity : FlutterActivity() {
                         "hasAdminPermission" to hasAdminPermission,
                         "hasUsageStatsPermission" to hasUsageStatsPermission,
                         "isIgnoringBatteryOptimizations" to isIgnoringBatteryOptimizations,
-                        "hasAccessibilityPermission" to hasAccessibilityPermission
+                        "hasAccessibilityPermission" to hasAccessibilityPermission,
+                        "isNoVpnSafeSearchOn" to prefs.isNoVpnSafeSearchOn
                     )
                     result.success(state)
+                }
+                "setNoVpnSafeSearch" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    val prefs = DetoxPreferences(this)
+                    prefs.isNoVpnSafeSearchOn = enabled
+                    result.success(true)
                 }
                 "requestExactAlarmPermission" -> {
                     DetoxAccessibilityService.isDoingSettingPermissionRequest = true
