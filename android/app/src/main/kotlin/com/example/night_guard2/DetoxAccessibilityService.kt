@@ -7,6 +7,11 @@ import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class DetoxAccessibilityService : AccessibilityService() {
 
@@ -18,6 +23,17 @@ class DetoxAccessibilityService : AccessibilityService() {
         var isDoingSettingPermissionRequest: Boolean = false
     }
 
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
+
+    // Optimization: Debounce / Deduplicate repeated events on identical URL
+    @Volatile
+    private var lastEvaluatedUrl: String? = null
+    @Volatile
+    private var lastEvaluatedPackage: String? = null
+    @Volatile
+    private var lastEvaluatedTime: Long = 0L
+
     private var lastTriggerTime = 0L
     private val preventUninstallDefaultMessage = "Settings modification is restricted by Night Guard."
 
@@ -25,6 +41,18 @@ class DetoxAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.d(TAG, "DetoxAccessibilityService connected")
+
+        // Preload the 935k domain blocklist from assets in background IO
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                if (!NormalizedDomainFastMatcher.isReady()) {
+                    val (success, timeMs) = NormalizedDomainFastMatcher.loadFromAssets(applicationContext)
+                    Log.d(TAG, "Loaded million-domain blocklist: success=$success count=${NormalizedDomainFastMatcher.count()} in ${timeMs}ms")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load blocklist from assets", e)
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -39,12 +67,19 @@ class DetoxAccessibilityService : AccessibilityService() {
             val rootNode = rootInActiveWindow
             val sourceNode = event.source
 
-            blockSettings(
+            // 1. Settings Anti-Tamper & Anti-Uninstall Protection
+            val blockedSetting = blockSettings(
                 isContentChanged = isContentChanged,
                 eventData = event,
                 rootNode = rootNode,
                 sourceNode = sourceNode
             )
+            if (blockedSetting) return
+
+            // 2. Browser & Social App Screen/URL Inspection
+            if (rootNode != null) {
+                handleScreenContentChange(event, rootNode)
+            }
         }
     }
 
@@ -391,12 +426,193 @@ class DetoxAccessibilityService : AccessibilityService() {
         return true
     }
 
+    // ========================================================================
+    // BROWSER & SCREEN CONTENT INSPECTION PIPELINE (PHASE 3)
+    // ========================================================================
+
+    private fun handleScreenContentChange(
+        event: AccessibilityEvent,
+        rootNode: AccessibilityNodeInfo
+    ) {
+        val packageName = event.packageName?.toString() ?: rootNode.packageName?.toString() ?: return
+
+        // Step 1: Check if the foreground package is a browser
+        if (BrowserViewIdResolver.isSupportedBrowser(packageName)) {
+            checkUrlInSupportedBrowsers(packageName, event, rootNode)
+            return
+        }
+
+        // Step 2: Check if the package is a monitored social media app
+        if (BrowserViewIdResolver.isSupportedSocialMedia(packageName)) {
+            findTextAndMatchWord(packageName, event, rootNode)
+            return
+        }
+    }
+
+    private fun checkUrlInSupportedBrowsers(
+        packageName: String,
+        event: AccessibilityEvent,
+        rootNode: AccessibilityNodeInfo
+    ) {
+        // Query prioritized View IDs (Working Cache -> Hardcoded 14 Browsers -> SQLite DB)
+        val targetViewIds = BrowserViewIdResolver.resolveTargetViewIds(packageName, this)
+
+        // Search the AccessibilityNode hierarchy for the address bar view ID
+        for (viewId in targetViewIds) {
+            val matchedNodes = blockerFindAccessibilityNodeInfosByViewId(rootNode, viewId)
+            if (!matchedNodes.isNullOrEmpty()) {
+                val handled = checkInBrowserTextNode(matchedNodes, viewId, packageName)
+                if (handled) return
+            }
+        }
+
+        // Fallback: If address bar View ID changed in browser update, check focused editable input
+        try {
+            val focusedNode = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (focusedNode != null && focusedNode.isEditable) {
+                val text = focusedNode.text?.toString()
+                if (!text.isNullOrBlank()) {
+                    processExtractedContent(text, packageName)
+                }
+            }
+        } catch (e: Exception) {
+            // Safe fallback
+        }
+    }
+
+    private fun checkInBrowserTextNode(
+        nodes: List<AccessibilityNodeInfo>,
+        viewId: String,
+        packageName: String
+    ): Boolean {
+        for (node in nodes) {
+            val textSequence = node.text
+            if (!textSequence.isNullOrEmpty()) {
+                val rawUrlOrQuery = textSequence.toString().trim()
+                if (rawUrlOrQuery.isNotEmpty()) {
+                    val pkgName = node.packageName?.toString() ?: packageName
+
+                    // Optimization #3: Cache working View ID for O(1) instant match
+                    BrowserViewIdResolver.cacheWorkingViewId(pkgName, viewId)
+
+                    // Pass extracted raw string to background matching pipeline
+                    return processExtractedContent(rawUrlOrQuery, pkgName)
+                }
+            }
+        }
+        return false
+    }
+
+    // Safe wrapper around Android findAccessibilityNodeInfosByViewId
+    private fun blockerFindAccessibilityNodeInfosByViewId(
+        node: AccessibilityNodeInfo?,
+        viewId: String
+    ): List<AccessibilityNodeInfo>? {
+        if (node == null) return null
+        return try {
+            node.findAccessibilityNodeInfosByViewId(viewId)
+        } catch (e: SecurityException) {
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun findTextAndMatchWord(
+        packageName: String,
+        event: AccessibilityEvent,
+        rootNode: AccessibilityNodeInfo
+    ) {
+        val extractedTexts = mutableListOf<String>()
+        collectNodeTexts(rootNode, extractedTexts, maxCount = 25)
+        if (extractedTexts.isEmpty()) return
+
+        val combined = extractedTexts.joinToString(" ")
+        processExtractedContent(combined, packageName)
+    }
+
+    private fun collectNodeTexts(
+        node: AccessibilityNodeInfo?,
+        outList: MutableList<String>,
+        maxCount: Int
+    ) {
+        if (node == null || outList.size >= maxCount) return
+        val text = node.text?.toString()?.trim()
+        if (!text.isNullOrBlank() && text.length >= 3) {
+            outList.add(text)
+        }
+        val count = node.childCount
+        for (i in 0 until count) {
+            if (outList.size >= maxCount) break
+            try {
+                val child = node.getChild(i)
+                collectNodeTexts(child, outList, maxCount)
+            } catch (e: Exception) {
+                // Ignore recycled node exceptions
+            }
+        }
+    }
+
+    private fun processExtractedContent(rawContent: String, packageName: String): Boolean {
+        val now = System.currentTimeMillis()
+
+        // Critical Optimization: Skip duplicate evaluations while scrolling
+        if (rawContent == lastEvaluatedUrl && packageName == lastEvaluatedPackage && (now - lastEvaluatedTime) < 1500L) {
+            return false
+        }
+
+        lastEvaluatedUrl = rawContent
+        lastEvaluatedPackage = packageName
+        lastEvaluatedTime = now
+
+        // Critical Optimization #1: Move matching logic off the UI thread to Dispatchers.Default
+        val appContext = applicationContext
+        serviceScope.launch {
+            val result = ContentMatchingEngine.evaluateContent(rawContent, packageName, context = appContext)
+            if (result.shouldBlock) {
+                withContext(Dispatchers.Main) {
+                    triggerUrlBlock(result, rawContent, packageName)
+                }
+            }
+        }
+
+        return true
+    }
+
+    private fun triggerUrlBlock(
+        result: ContentMatchResult,
+        url: String,
+        packageName: String
+    ) {
+        Log.w(TAG, "URL/Content blocked: ${result.category} - $url")
+
+        // 1. Immediately press system BACK button to kick browser away from URL
+        performGlobalAction(GLOBAL_ACTION_BACK)
+
+        // 2. Launch fullscreen block overlay
+        try {
+            val overlayIntent = Intent(this, DetoxOverlayService::class.java).apply {
+                putExtra("PENALTY_MODE", true)
+                putExtra("WARNING_TITLE", result.title)
+                putExtra("WARNING_MESSAGE", result.message)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(overlayIntent)
+            } else {
+                startService(overlayIntent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start overlay for URL block", e)
+        }
+    }
+
     override fun onInterrupt() {
         Log.w(TAG, "DetoxAccessibilityService interrupted")
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        serviceJob.cancel()
         instance = null
         Log.d(TAG, "DetoxAccessibilityService destroyed")
     }

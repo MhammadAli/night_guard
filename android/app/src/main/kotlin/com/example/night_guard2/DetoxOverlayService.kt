@@ -44,6 +44,7 @@ class DetoxOverlayService : Service() {
     private var isPenaltyMode = false
     private var penaltyEndTime: Long = 0
     private var customWarningMessage: String? = null
+    private var customWarningTitle: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -62,6 +63,10 @@ class DetoxOverlayService : Service() {
         val warning = intent?.getStringExtra("WARNING_MESSAGE")
         if (warning != null) {
             customWarningMessage = warning
+        }
+        val warningTitle = intent?.getStringExtra("WARNING_TITLE")
+        if (warningTitle != null) {
+            customWarningTitle = warningTitle
         }
         
         if (penalty) {
@@ -143,7 +148,7 @@ class DetoxOverlayService : Service() {
         val prefs = DetoxPreferences(this)
         
         if (isPenaltyMode) {
-            titleText?.text = "ACCESS RESTRICTED"
+            titleText?.text = customWarningTitle ?: "ACCESS RESTRICTED"
             titleText?.setTextColor(android.graphics.Color.RED)
             endsAtText?.text = customWarningMessage ?: "UNINSTALL PENALTY ACTIVE"
             endsAtText?.setTextColor(android.graphics.Color.parseColor("#D32F2F"))
