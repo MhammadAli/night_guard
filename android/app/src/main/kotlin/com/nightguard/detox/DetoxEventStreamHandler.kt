@@ -1,4 +1,4 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
 import io.flutter.plugin.common.EventChannel
 import android.os.Handler

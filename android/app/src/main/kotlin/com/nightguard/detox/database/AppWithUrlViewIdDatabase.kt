@@ -1,4 +1,4 @@
-package com.example.night_guard2.database
+package com.nightguard.detox.database
 
 import android.content.ContentValues
 import android.content.Context

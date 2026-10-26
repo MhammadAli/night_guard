@@ -1,4 +1,4 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -14,8 +14,8 @@ class DetoxScheduler(private val context: Context) {
 
     companion object {
         private const val TAG = "DetoxScheduler"
-        const val ACTION_DETOX_START = "com.example.night_guard2.ACTION_DETOX_START"
-        const val ACTION_DETOX_END = "com.example.night_guard2.ACTION_DETOX_END"
+        const val ACTION_DETOX_START = "com.nightguard.detox.ACTION_DETOX_START"
+        const val ACTION_DETOX_END = "com.nightguard.detox.ACTION_DETOX_END"
         private const val REQUEST_CODE_START = 100
         private const val REQUEST_CODE_END = 101
     }

@@ -1,4 +1,4 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
 import android.app.AlarmManager
 import android.content.Context
@@ -18,8 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : FlutterActivity() {
-    private val METHOD_CHANNEL = "com.example.night_guard2/detox_methods"
-    private val EVENT_CHANNEL = "com.example.night_guard2/detox_events"
+    private val METHOD_CHANNEL = "com.nightguard.detox/detox_methods"
+    private val EVENT_CHANNEL = "com.nightguard.detox/detox_events"
 
     override fun onResume() {
         super.onResume()

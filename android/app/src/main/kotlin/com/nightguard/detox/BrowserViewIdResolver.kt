@@ -1,7 +1,7 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
 import android.content.Context
-import com.example.night_guard2.database.AppWithUrlViewIdDatabase
+import com.nightguard.detox.database.AppWithUrlViewIdDatabase
 import java.util.concurrent.ConcurrentHashMap
 
 /**

@@ -1,4 +1,4 @@
-package com.example.night_guard2.database
+package com.nightguard.detox.database
 
 /**
  * Data Access Object (DAO) interface for managing address-bar view IDs.

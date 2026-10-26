@@ -1,4 +1,4 @@
-package com.example.night_guard2.database
+package com.nightguard.detox.database
 
 /**
  * Entity representing an address-bar view ID mapping for an application package.

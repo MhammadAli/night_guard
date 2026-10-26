@@ -1,7 +1,7 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
-import com.example.night_guard2.database.AppWithUrlViewIdDatabase
-import com.example.night_guard2.database.AppWithUrlViewIdInfo
+import com.nightguard.detox.database.AppWithUrlViewIdDatabase
+import com.nightguard.detox.database.AppWithUrlViewIdInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

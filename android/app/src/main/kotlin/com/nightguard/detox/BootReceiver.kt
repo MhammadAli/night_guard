@@ -1,4 +1,4 @@
-package com.example.night_guard2
+package com.nightguard.detox
 
 import android.content.BroadcastReceiver
 import android.content.Context

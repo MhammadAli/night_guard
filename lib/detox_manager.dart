@@ -52,8 +52,8 @@ class DetoxState {
 }
 
 class DetoxManager {
-  static const MethodChannel _methodChannel = MethodChannel('com.example.night_guard2/detox_methods');
-  static const EventChannel _eventChannel = EventChannel('com.example.night_guard2/detox_events');
+  static const MethodChannel _methodChannel = MethodChannel('com.nightguard.detox/detox_methods');
+  static const EventChannel _eventChannel = EventChannel('com.nightguard.detox/detox_events');
 
   /// Stream of detox events. Emits 'SESSION_STARTED' or 'SESSION_ENDED'
   static Stream<String> get detoxEvents {
