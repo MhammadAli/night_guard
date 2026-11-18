@@ -38,6 +38,7 @@ class DetoxOverlayService : Service() {
     private var titleText: TextView? = null
     private var countdownText: TextView? = null
     private var endsAtText: TextView? = null
+    private var subtitleText: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private var timerRunnable: Runnable? = null
     
@@ -115,6 +116,7 @@ class DetoxOverlayService : Service() {
         titleText = wrapper.findViewById(R.id.title_text)
         countdownText = wrapper.findViewById(R.id.countdown_text)
         endsAtText = wrapper.findViewById(R.id.ends_at_text)
+        subtitleText = wrapper.findViewById(R.id.subtitle_text)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -149,19 +151,21 @@ class DetoxOverlayService : Service() {
         
         if (isPenaltyMode) {
             titleText?.text = customWarningTitle ?: "ACCESS RESTRICTED"
-            titleText?.setTextColor(android.graphics.Color.RED)
+            titleText?.setTextColor(android.graphics.Color.parseColor("#F87171"))
             endsAtText?.text = customWarningMessage ?: "UNINSTALL PENALTY ACTIVE"
-            endsAtText?.setTextColor(android.graphics.Color.parseColor("#D32F2F"))
+            endsAtText?.setTextColor(android.graphics.Color.parseColor("#FCA5A5"))
+            subtitleText?.text = "Protected by Night Guard."
         } else {
             titleText?.text = "DETOX ACTIVE"
-            titleText?.setTextColor(android.graphics.Color.parseColor("#F44336"))
+            titleText?.setTextColor(android.graphics.Color.parseColor("#FBBF24"))
             val endHour = prefs.endHour
             val endMinute = prefs.endMinute
             val isPm = endHour >= 12
             val displayHour = if (endHour % 12 == 0) 12 else endHour % 12
             val amPm = if (isPm) "PM" else "AM"
             endsAtText?.text = String.format("Session ends at %02d:%02d %s", displayHour, endMinute, amPm)
-            endsAtText?.setTextColor(android.graphics.Color.parseColor("#757575"))
+            endsAtText?.setTextColor(android.graphics.Color.parseColor("#E2E8F0"))
+            subtitleText?.text = "Device is locked down. Rest well."
         }
 
         timerRunnable = object : Runnable {

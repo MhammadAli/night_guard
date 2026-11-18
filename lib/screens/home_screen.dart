@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubit/detox_cubit.dart';
 import '../cubit/detox_state.dart';
+import '../theme/night_guard_theme.dart';
 import '../utils/time_utils.dart';
 import 'schedule_screen.dart';
 
@@ -13,7 +14,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   Timer? _timer;
   Duration _remainingTime = Duration.zero;
   late AnimationController _pulseController;
@@ -23,8 +25,13 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _startTimer();
-    _pulseController = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.1).animate(_pulseController);
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+    _pulseAnimation = Tween<double>(begin: 0.96, end: 1.06).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
   }
 
   @override
@@ -36,20 +43,156 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
   void _startTimer() {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        final state = context.read<DetoxCubit>().state;
-        if (state.isActive) {
-          final endTime = TimeUtils.getActiveEndTime(state.startTime, state.endTime);
-          final diff = endTime.difference(DateTime.now());
-          if (diff.isNegative) {
-            // It will be re-synced by the native event shortly, just show 0
-            setState(() => _remainingTime = Duration.zero);
-          } else {
-            setState(() => _remainingTime = diff);
-          }
-        }
+      if (!mounted) return;
+      final state = context.read<DetoxCubit>().state;
+      if (state.isActive) {
+        final endTime = TimeUtils.getActiveEndTime(
+          state.startTime,
+          state.endTime,
+        );
+        final diff = endTime.difference(DateTime.now());
+        setState(() {
+          _remainingTime = diff.isNegative ? Duration.zero : diff;
+        });
       }
     });
+  }
+
+  List<_PermissionItem> _permissionItems(
+    BuildContext context,
+    DetoxCubitState state,
+  ) {
+    final cubit = context.read<DetoxCubit>();
+    return [
+      _PermissionItem(
+        title: 'Display Over Other Apps',
+        subtitle: 'Required to show the full-screen lock & block overlay.',
+        actionLabel: 'Grant',
+        icon: Icons.layers_outlined,
+        isGranted: state.hasOverlayPermission,
+        onRequest: cubit.requestOverlayPermission,
+      ),
+      _PermissionItem(
+        title: 'Accessibility Service',
+        subtitle:
+            'Monitors browsers for blocked sites and protects Night Guard settings.',
+        actionLabel: 'Enable',
+        icon: Icons.accessibility_new_rounded,
+        isGranted: state.hasAccessibilityPermission,
+        onRequest: cubit.requestAccessibilityPermission,
+      ),
+      _PermissionItem(
+        title: 'Usage Access',
+        subtitle: 'Watchdog fallback to detect and block tampering attempts.',
+        actionLabel: 'Grant',
+        icon: Icons.query_stats_rounded,
+        isGranted: state.hasUsageStatsPermission,
+        onRequest: cubit.requestUsageStatsPermission,
+      ),
+      _PermissionItem(
+        title: 'Exact Alarms',
+        subtitle: 'Ensures your scheduled detox window starts right on time.',
+        actionLabel: 'Grant',
+        icon: Icons.alarm_on_rounded,
+        isGranted: state.canScheduleExact,
+        onRequest: cubit.requestExactAlarmPermission,
+      ),
+      _PermissionItem(
+        title: 'Battery Optimization',
+        subtitle: 'Keeps Night Guard reliable in the background overnight.',
+        actionLabel: 'Allow',
+        icon: Icons.battery_charging_full_rounded,
+        isGranted: state.isIgnoringBatteryOptimizations,
+        onRequest: cubit.requestIgnoreBatteryOptimizations,
+      ),
+    ];
+  }
+
+  void _openScheduleScreen() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ScheduleScreen()),
+    );
+  }
+
+  void _openPermissionsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NightGuardColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        side: BorderSide(color: NightGuardColors.border),
+      ),
+      builder: (sheetContext) {
+        return BlocBuilder<DetoxCubit, DetoxCubitState>(
+          builder: (context, state) {
+            final items = _permissionItems(context, state);
+            final grantedCount = items.where((item) => item.isGranted).length;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 20),
+                        decoration: BoxDecoration(
+                          color: NightGuardColors.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Protection Setup',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: NightGuardColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        _StatusPill(
+                          label: '$grantedCount/${items.length} Ready',
+                          color: grantedCount == items.length
+                              ? NightGuardColors.emerald
+                              : NightGuardColors.amber,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Grant these system permissions so Night Guard stays active and tamper-resistant.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: NightGuardColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) =>
+                            _PermissionRow(item: items[index]),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -57,7 +200,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return BlocConsumer<DetoxCubit, DetoxCubitState>(
       listener: (context, state) {
         if (state.isActive) {
-          final endTime = TimeUtils.getActiveEndTime(state.startTime, state.endTime);
+          final endTime = TimeUtils.getActiveEndTime(
+            state.startTime,
+            state.endTime,
+          );
           final diff = endTime.difference(DateTime.now());
           setState(() {
             _remainingTime = diff.isNegative ? Duration.zero : diff;
@@ -65,239 +211,730 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
         }
       },
       builder: (context, state) {
+        final items = _permissionItems(context, state);
+        final missingCount = items.where((item) => !item.isGranted).length;
+
         return Scaffold(
-          backgroundColor: state.isActive ? Colors.red.shade50 : Colors.grey.shade50,
           appBar: AppBar(
-            title: const Text('Night Guard', style: TextStyle(fontWeight: FontWeight.w600)),
-            backgroundColor: state.isActive ? Colors.red.shade100 : Colors.white,
-            elevation: 0,
-            actions: [
-              // Hide settings entirely if active
-              if (!state.isActive && !state.isLoading)
-                IconButton(
-                  icon: const Icon(Icons.settings),
-                  onPressed: () {
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => const ScheduleScreen()));
-                  },
-                )
-            ],
-          ),
-          body: state.isLoading 
-            ? const Center(child: CircularProgressIndicator())
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildPermissionWarnings(context, state),
-                      Expanded(
-                        child: state.isActive ? _buildActiveState(context, state) : _buildInactiveState(context, state),
-                      ),
-                    ],
+            title: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: state.isActive
+                          ? [NightGuardColors.crimson, const Color(0xFF991B1B)]
+                          : [NightGuardColors.indigo, const Color(0xFF312E81)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: state.isActive
+                          ? NightGuardColors.crimson.withValues(alpha: 0.5)
+                          : NightGuardColors.gold.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Icon(
+                    state.isActive
+                        ? Icons.lock_rounded
+                        : Icons.nightlight_round,
+                    size: 19,
+                    color: state.isActive
+                        ? NightGuardColors.textPrimary
+                        : NightGuardColors.gold,
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                const Text(
+                  'Night Guard',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              if (!state.isActive && !state.isLoading)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: TextButton.icon(
+                    onPressed: _openScheduleScreen,
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: const Text('Schedule'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: NightGuardColors.textPrimary,
+                      backgroundColor: NightGuardColors.surface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: NightGuardColors.border),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          body: state.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+                  child: RefreshIndicator(
+                    onRefresh: () => context.read<DetoxCubit>().refresh(),
+                    color: NightGuardColors.gold,
+                    backgroundColor: NightGuardColors.surface,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight - 32,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisAlignment: missingCount > 0
+                                  ? MainAxisAlignment.spaceBetween
+                                  : MainAxisAlignment.center,
+                              children: [
+                                if (missingCount > 0) ...[
+                                  _SetupBanner(
+                                    totalCount: items.length,
+                                    missingCount: missingCount,
+                                    onTap: _openPermissionsSheet,
+                                  ),
+                                  const SizedBox(height: 20),
+                                ],
+                                if (state.isActive)
+                                  _buildActiveState(context, state)
+                                else
+                                  _buildInactiveState(
+                                    context,
+                                    state,
+                                    missingCount == 0,
+                                  ),
+                                const SizedBox(height: 16),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
         );
       },
     );
   }
 
   Widget _buildActiveState(BuildContext context, DetoxCubitState state) {
-    return Center(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            NightGuardColors.crimson.withValues(alpha: 0.16),
+            NightGuardColors.surface,
+          ],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: NightGuardColors.crimson.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Column(
+        children: [
           ScaleTransition(
             scale: _pulseAnimation,
-            child: const Icon(Icons.shield, size: 100, color: Colors.red),
-          ),
-          const SizedBox(height: 32),
-          const Text(
-            "DETOX ACTIVE",
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.red, letterSpacing: 2),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, spreadRadius: 2)],
-            ),
-            child: Text(
-              TimeUtils.formatDuration(_remainingTime),
-              style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+            child: Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: NightGuardColors.crimson.withValues(alpha: 0.14),
+                border: Border.all(
+                  color: NightGuardColors.crimson.withValues(alpha: 0.45),
+                  width: 2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: NightGuardColors.crimson.withValues(alpha: 0.25),
+                    blurRadius: 28,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.shield_rounded,
+                size: 52,
+                color: NightGuardColors.crimson,
+              ),
             ),
           ),
           const SizedBox(height: 24),
-          Text(
-            "Session ends at ${TimeUtils.formatTime(context, state.endTime)}",
-            style: const TextStyle(fontSize: 16, color: Colors.black54, fontWeight: FontWeight.w500),
+          const _StatusPill(
+            label: 'DETOX LOCKDOWN ACTIVE',
+            color: NightGuardColors.crimson,
+          ),
+          const SizedBox(height: 24),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+            decoration: BoxDecoration(
+              color: NightGuardColors.canvas,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: NightGuardColors.border),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                TimeUtils.formatDuration(_remainingTime),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 52,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'monospace',
+                  letterSpacing: 2,
+                  color: NightGuardColors.textPrimary,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.wb_sunny_outlined,
+                size: 18,
+                color: NightGuardColors.gold,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Session ends at ${TimeUtils.formatTime(context, state.endTime)}',
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: NightGuardColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           const Text(
-            "Device is locked down.",
-            style: TextStyle(fontSize: 14, color: Colors.black38),
+            'Device is locked down. Rest well.',
+            style: TextStyle(
+              fontSize: 13,
+              color: NightGuardColors.textSecondary,
+            ),
           ),
         ],
-        ),
       ),
     );
   }
 
-  Widget _buildInactiveState(BuildContext context, DetoxCubitState state) {
-    return Center(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildInactiveState(
+    BuildContext context,
+    DetoxCubitState state,
+    bool allPermissionsReady,
+  ) {
+    final accent = allPermissionsReady
+        ? NightGuardColors.emerald
+        : NightGuardColors.amber;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Column(
           children: [
-          Icon(Icons.shield_outlined, size: 80, color: Colors.green.shade300),
-          const SizedBox(height: 24),
-          Text(
-            "Detox Inactive",
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.green.shade700),
-          ),
-          const SizedBox(height: 32),
-          if (state.isScheduled) ...[
-            Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  children: [
-                    const Text("Next session starts at", style: TextStyle(fontSize: 16, color: Colors.black54)),
-                    const SizedBox(height: 8),
-                    Text(
-                      TimeUtils.formatTime(context, state.startTime),
-                      style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16.0),
-                      child: Divider(),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.schedule, size: 16, color: Colors.black54),
-                        const SizedBox(width: 8),
-                        Text(
-                          "${TimeUtils.formatTime(context, state.startTime)} to ${TimeUtils.formatTime(context, state.endTime)}",
-                          style: const TextStyle(fontSize: 14, color: Colors.black87, fontWeight: FontWeight.w500),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: NightGuardColors.surface,
+                border: Border.all(color: accent.withValues(alpha: 0.4), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: NightGuardColors.indigo.withValues(alpha: 0.25),
+                    blurRadius: 24,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(Icons.shield_outlined, size: 48, color: accent),
+                  const Icon(Icons.nightlight_round, size: 20, color: NightGuardColors.gold),
+                ],
               ),
             ),
-          ] else ...[
-            Card(
-              elevation: 0,
-              color: Colors.blue.shade50,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: const Padding(
-                padding: EdgeInsets.all(32.0),
-                child: Column(
-                  children: [
-                    Icon(Icons.add_alarm, size: 48, color: Colors.blue),
-                    SizedBox(height: 16),
-                    Text(
-                      "No schedule set",
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blue),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      "Tap the settings icon in the top right to configure your daily detox window.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ],
-                ),
+            const SizedBox(height: 18),
+            const Text(
+              'Detox Inactive',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: NightGuardColors.textPrimary,
+                letterSpacing: -0.4,
               ),
             ),
           ],
-        ],
         ),
+        const SizedBox(height: 28),
+
+        // Schedule Summary / Empty Card
+        if (state.isScheduled)
+          _buildScheduledCard(context, state)
+        else
+          _buildEmptyScheduleCard(),
+      ],
+    );
+  }
+
+  Widget _buildScheduledCard(BuildContext context, DetoxCubitState state) {
+    final durationLabel = TimeUtils.formatWindowDuration(
+      state.startTime,
+      state.endTime,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: NightGuardColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: NightGuardColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.schedule_rounded,
+                size: 18,
+                color: NightGuardColors.gold,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Next Detox Session',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: NightGuardColors.textSecondary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: NightGuardColors.indigo.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: NightGuardColors.indigo.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  durationLabel,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: NightGuardColors.indigoSoft,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            TimeUtils.formatTime(context, state.startTime),
+            style: const TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.w800,
+              color: NightGuardColors.textPrimary,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: NightGuardColors.canvas,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: NightGuardColors.border),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.nightlight_round,
+                  size: 16,
+                  color: NightGuardColors.indigoSoft,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  TimeUtils.formatTime(context, state.startTime),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: NightGuardColors.textPrimary,
+                  ),
+                ),
+                const Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Divider(thickness: 1),
+                  ),
+                ),
+                const Icon(
+                  Icons.wb_sunny_rounded,
+                  size: 16,
+                  color: NightGuardColors.gold,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  TimeUtils.formatTime(context, state.endTime),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: NightGuardColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _openScheduleScreen,
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit Daily Window'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: NightGuardColors.textPrimary,
+              side: const BorderSide(color: NightGuardColors.border),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildPermissionWarnings(BuildContext context, DetoxCubitState state) {
-    List<Widget> warnings = [];
-
-    if (!state.hasOverlayPermission) {
-      warnings.add(_warningCard(
-        "Action Required", 
-        "Allow Night Guard to display over other apps to block usage.", 
-        "Grant", 
-        () => context.read<DetoxCubit>().requestOverlayPermission()
-      ));
-    }
-
-    if (!state.canScheduleExact) {
-      warnings.add(_warningCard(
-        "Action Required", 
-        "Allow exact alarms so your detox starts on time.", 
-        "Grant", 
-        () => context.read<DetoxCubit>().requestExactAlarmPermission()
-      ));
-    }
-
-    if (!state.hasUsageStatsPermission) {
-      warnings.add(_warningCard(
-        "Action Required",
-        "Enable usage access to detect and block uninstallation attempts.",
-        "Grant",
-        () => context.read<DetoxCubit>().requestUsageStatsPermission()
-      ));
-    }
-
-    if (!state.isIgnoringBatteryOptimizations) {
-      warnings.add(_warningCard(
-        "Action Required",
-        "Disable battery optimizations to prevent the app from being killed in the background.",
-        "Grant",
-        () => context.read<DetoxCubit>().requestIgnoreBatteryOptimizations()
-      ));
-    }
-
-    if (!state.hasAccessibilityPermission) {
-      warnings.add(_warningCard(
-        "Action Required",
-        "Enable accessibility service to detect and prevent unauthorized settings tampering.",
-        "Enable",
-        () => context.read<DetoxCubit>().requestAccessibilityPermission()
-      ));
-    }
-
-    if (warnings.isEmpty) return const SizedBox.shrink();
-
-    return Column(children: warnings);
-  }
-
-  Widget _warningCard(String title, String subtitle, String action, VoidCallback onTap) {
-    return Card(
-      color: Colors.orange.shade50,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.orange.shade300, width: 1),
+  Widget _buildEmptyScheduleCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: NightGuardColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: NightGuardColors.border),
       ),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        leading: Icon(Icons.warning_amber_rounded, color: Colors.orange.shade700, size: 32),
-        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.orange.shade900)),
-        subtitle: Text(subtitle, style: TextStyle(color: Colors.orange.shade800)),
-        trailing: FilledButton.tonal(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.orange.shade100,
-            foregroundColor: Colors.orange.shade900,
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: NightGuardColors.indigo.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.add_alarm_rounded,
+              size: 28,
+              color: NightGuardColors.indigoSoft,
+            ),
           ),
-          onPressed: onTap,
-          child: Text(action),
+          const SizedBox(height: 14),
+          const Text(
+            'No Detox Schedule Set',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: NightGuardColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Configure a daily bedtime window to lock distractions overnight.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: NightGuardColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _openScheduleScreen,
+              icon: const Icon(Icons.schedule_rounded, size: 18),
+              label: const Text('Set Detox Window'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SetupBanner extends StatelessWidget {
+  final int totalCount;
+  final int missingCount;
+  final VoidCallback onTap;
+
+  const _SetupBanner({
+    required this.totalCount,
+    required this.missingCount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isComplete = missingCount == 0;
+    final grantedCount = totalCount - missingCount;
+    final accent = isComplete
+        ? NightGuardColors.emerald
+        : NightGuardColors.amber;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    isComplete
+                        ? Icons.verified_user_rounded
+                        : Icons.warning_amber_rounded,
+                    color: accent,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isComplete
+                            ? 'All System Guards Active'
+                            : 'Protection Setup ($grantedCount/$totalCount)',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: NightGuardColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isComplete
+                            ? 'Tap to review system permissions'
+                            : '$missingCount permission${missingCount > 1 ? 's' : ''} needed for full protection',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: NightGuardColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    isComplete ? 'View' : 'Fix Now',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (!isComplete) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: grantedCount / totalCount,
+                  minHeight: 5,
+                  backgroundColor: NightGuardColors.canvas,
+                  valueColor: AlwaysStoppedAnimation<Color>(accent),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionItem {
+  final String title;
+  final String subtitle;
+  final String actionLabel;
+  final IconData icon;
+  final bool isGranted;
+  final Future<void> Function() onRequest;
+
+  const _PermissionItem({
+    required this.title,
+    required this.subtitle,
+    required this.actionLabel,
+    required this.icon,
+    required this.isGranted,
+    required this.onRequest,
+  });
+}
+
+class _PermissionRow extends StatelessWidget {
+  final _PermissionItem item;
+
+  const _PermissionRow({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = item.isGranted
+        ? NightGuardColors.emerald
+        : NightGuardColors.amber;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: NightGuardColors.canvas,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: item.isGranted
+              ? NightGuardColors.emerald.withValues(alpha: 0.25)
+              : NightGuardColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(item.icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: NightGuardColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.subtitle,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: NightGuardColors.textSecondary,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (item.isGranted)
+            const Icon(
+              Icons.check_circle_rounded,
+              color: NightGuardColors.emerald,
+              size: 24,
+            )
+          else
+            FilledButton(
+              onPressed: item.onRequest,
+              style: FilledButton.styleFrom(
+                backgroundColor: NightGuardColors.indigo,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                minimumSize: const Size(0, 36),
+              ),
+              child: Text(
+                item.actionLabel,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StatusPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.9,
+          color: color,
         ),
       ),
     );

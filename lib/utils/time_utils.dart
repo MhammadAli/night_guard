@@ -63,4 +63,18 @@ class TimeUtils {
   static String formatTime(BuildContext context, TimeOfDay time) {
     return time.format(context);
   }
+
+  /// Computes a human-readable window duration (e.g. "9h", "8h 30m") between [start] and [end].
+  static String formatWindowDuration(TimeOfDay start, TimeOfDay end) {
+    final startMin = start.hour * 60 + start.minute;
+    final endMin = end.hour * 60 + end.minute;
+    var diff = endMin - startMin;
+    if (diff < 0) diff += 24 * 60;
+    if (diff == 0) return '0m';
+    final hours = diff ~/ 60;
+    final mins = diff % 60;
+    if (hours > 0 && mins > 0) return '${hours}h ${mins}m';
+    if (hours > 0) return '${hours}h';
+    return '${mins}m';
+  }
 }
