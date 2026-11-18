@@ -114,10 +114,6 @@ class MainActivity : FlutterActivity() {
                     }
 
                     val hasOverlayPermission = Settings.canDrawOverlays(this)
-                    
-                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-                    val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
-                    val hasAdminPermission = dpm.isAdminActive(compName)
 
                     val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
                     val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -134,8 +130,8 @@ class MainActivity : FlutterActivity() {
                         true
                     }
 
-                    // Start the watcher service if we have permissions and it's not already running
-                    if (hasUsageStatsPermission && hasAdminPermission) {
+                    // Start the watcher service whenever Usage Stats is granted (no Device Admin needed)
+                    if (hasUsageStatsPermission) {
                         val watcherIntent = Intent(this, DetoxWatcherService::class.java)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             startForegroundService(watcherIntent)
@@ -155,7 +151,7 @@ class MainActivity : FlutterActivity() {
                         "isActive" to prefs.isActive,
                         "canScheduleExact" to canScheduleExact,
                         "hasOverlayPermission" to hasOverlayPermission,
-                        "hasAdminPermission" to hasAdminPermission,
+                        "hasAdminPermission" to true,
                         "hasUsageStatsPermission" to hasUsageStatsPermission,
                         "isIgnoringBatteryOptimizations" to isIgnoringBatteryOptimizations,
                         "hasAccessibilityPermission" to hasAccessibilityPermission,
@@ -192,13 +188,15 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "requestAdminPermission" -> {
-                    DetoxAccessibilityService.isDoingSettingPermissionRequest = true
-                    val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
-                    val intent = Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                        putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, compName)
-                        putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "This permission is required to prevent the app from being uninstalled during a detox session.")
-                    }
-                    startActivity(intent)
+                    // Device Admin is disabled to maintain banking app compatibility;
+                    // revoke if it was previously active on an existing install.
+                    try {
+                        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+                        val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
+                        if (dpm.isAdminActive(compName)) {
+                            dpm.removeActiveAdmin(compName)
+                        }
+                    } catch (_: Exception) {}
                     result.success(null)
                 }
                 "requestUsageStatsPermission" -> {

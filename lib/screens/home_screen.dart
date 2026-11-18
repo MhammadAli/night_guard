@@ -246,15 +246,6 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ));
     }
 
-    if (!state.hasAdminPermission) {
-      warnings.add(_warningCard(
-        "Action Required",
-        "Enable device administrator to prevent uninstalling during detox.",
-        "Enable",
-        () => context.read<DetoxCubit>().requestAdminPermission()
-      ));
-    }
-
     if (!state.hasUsageStatsPermission) {
       warnings.add(_warningCard(
         "Action Required",

@@ -92,18 +92,9 @@ class DetoxAccessibilityService : AccessibilityService() {
     }
 
     private fun checkShouldEnforce(): Boolean {
-        val now = System.currentTimeMillis()
-        if (now - lastAdminCheckTime < 1500L) {
-            return cachedShouldEnforce
-        }
-        lastAdminCheckTime = now
-        val prefs = DetoxPreferences(this)
-        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? android.app.admin.DevicePolicyManager
-        val compName = android.content.ComponentName(this, DetoxDeviceAdminReceiver::class.java)
-        val adminActive = dpm?.isAdminActive(compName) ?: false
-        val result = adminActive || prefs.bindAdmin || prefs.oneDayBindAdmin || prefs.isActive
-        cachedShouldEnforce = result
-        return result
+        // Anti-tampering is always enforced while Accessibility is active
+        // (except during explicit in-app permission flows guarded by isDoingSettingPermissionRequest).
+        return true
     }
 
     private fun nodeMentionsNightGuard(node: AccessibilityNodeInfo?, depth: Int = 0): Boolean {
@@ -232,7 +223,7 @@ class DetoxAccessibilityService : AccessibilityService() {
         }
 
         // ------------------------------------------------------------------------
-        // VECTOR 2: Intercepting App Info (Force Stop / Clear Data / Uninstall) (Android 9 - 14)
+        // VECTOR 2: Intercepting App Info, Overlay, Usage Access & Special Access (Android 9 - 14)
         // ------------------------------------------------------------------------
         if (packageName == "com.android.settings") {
             val isAppDetailsClass = className.contains("InstalledAppDetailsTop", ignoreCase = true) ||
@@ -240,6 +231,11 @@ class DetoxAccessibilityService : AccessibilityService() {
                     className.contains("AppDetails", ignoreCase = true) ||
                     className.contains("InstalledAppDetails", ignoreCase = true) ||
                     className.contains("AppInfo", ignoreCase = true) ||
+                    className.contains("DrawOverlayDetails", ignoreCase = true) ||
+                    className.contains("OverlaySettings", ignoreCase = true) ||
+                    className.contains("UsageAccessDetails", ignoreCase = true) ||
+                    className.contains("HighPowerDetail", ignoreCase = true) ||
+                    className.contains("WriteSettings", ignoreCase = true) ||
                     className.contains("SpaActivity", ignoreCase = true) ||
                     className.contains("SubSettings", ignoreCase = true)
 
@@ -255,8 +251,18 @@ class DetoxAccessibilityService : AccessibilityService() {
                     screenText.contains("clear storage") ||
                     screenText.contains("clear data") ||
                     screenText.contains("app info") ||
+                    screenText.contains("display over other apps") ||
+                    screenText.contains("draw over other apps") ||
+                    screenText.contains("appear on top") ||
+                    screenText.contains("usage access") ||
+                    screenText.contains("modify system settings") ||
+                    screenText.contains("battery optimization") ||
                     containsText(rootNode, "force stop") ||
-                    containsText(rootNode, "uninstall")
+                    containsText(rootNode, "uninstall") ||
+                    containsText(rootNode, "display over other apps") ||
+                    containsText(rootNode, "draw over other apps") ||
+                    containsText(rootNode, "appear on top") ||
+                    containsText(rootNode, "usage access")
 
             if (mentionsNightGuardInScreen && isAppDetailsClass && isAppInfoContext) {
                 return showPuBlankBlockWindowWithReturnTrue("Night Guard settings cannot be modified during active sessions.", 0x02)
@@ -415,8 +421,10 @@ class DetoxAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Huawei Home Launcher
-        if (packageName == "com.huawei.android.launcher") {
+        // Huawei Home Launcher & Minimalist Phone / third-party launchers
+        if (packageName == "com.huawei.android.launcher" ||
+            packageName == "com.qqlabs.minimalistlauncher" ||
+            packageName.contains("launcher", ignoreCase = true)) {
             if (screenText.contains("uninstall") || containsText(rootNode, "uninstall")) {
                 if (screenText.contains("night_guard") || screenText.contains("night guard") ||
                     containsText(rootNode, "night_guard") || containsText(rootNode, "night guard")) {
@@ -491,6 +499,12 @@ class DetoxAccessibilityService : AccessibilityService() {
         return !nodes.isNullOrEmpty()
     }
 
+    fun lockScreenIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
+
     private fun showPuBlankBlockWindowWithReturnTrue(message: String, identifier: Int): Boolean {
         // ALWAYS fire the native window manager kick actions immediately (<16ms)
         // GLOBAL_ACTION_BACK (1) + GLOBAL_ACTION_HOME (2) are native API 16+ calls across Android 9 to 14+
@@ -529,6 +543,9 @@ class DetoxAccessibilityService : AccessibilityService() {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start overlay service", e)
         }
+
+        // Step 3: Lock the screen natively on Android 9+ without Device Admin
+        lockScreenIfSupported()
 
         return true
     }

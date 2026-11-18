@@ -118,14 +118,11 @@ class DetoxWatcherService : Service() {
                 Log.e(TAG, "Failed to launch home intent", e)
             }
             
-            // Instantly lock the device if possible
+            // Lock the screen via Accessibility Service on Android 9+ (without Device Admin)
             try {
-                val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
-                if (dpm.isAdminActive(android.content.ComponentName(this@DetoxWatcherService, DetoxDeviceAdminReceiver::class.java))) {
-                    dpm.lockNow()
-                }
+                DetoxAccessibilityService.instance?.lockScreenIfSupported()
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to lock device", e)
+                Log.e(TAG, "Failed to lock device via Accessibility", e)
             }
 
             // Launch the 1-hour penalty overlay
