@@ -108,6 +108,31 @@ object UrlNormalizerEngine {
         return if (stripped.isNotEmpty()) stripped else null
     }
 
+    private val SEARCH_ENGINE_DOMAIN_REGEX = Regex(
+        "^(?:[a-z0-9-]+\\.)*(?:google\\.[a-z.]{2,}|bing\\.com|duckduckgo\\.com|yahoo\\.com|yandex\\.[a-z.]{2,}|search\\.brave\\.com|ecosia\\.org|startpage\\.com|qwant\\.com)$",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val AMP_TURBO_PATH_REGEX = Regex(
+        "/(?:amp|turbo)/(?:s/)?([a-z0-9.-]+\\.[a-z]{2,})",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val YAHOO_RU_REGEX = Regex(
+        "/RU=(?:https?://)?([^/\\s]+)",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val QUERY_PARAM_EXTRACT_REGEX = Regex(
+        "(?:[?&]|^)(?:q|p|text|u|url|target|to|imgurl|imgrefurl)=([^&#]+)",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val DOMAIN_TOKEN_REGEX = Regex(
+        "(?:https?://)?(?:www\\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.[a-z]{2,})",
+        RegexOption.IGNORE_CASE
+    )
+
     /**
      * Step 3: Validate if string is a legitimate web URL.
      * Uses android.util.Patterns.WEB_URL on Android, with a regex fallback on JVM unit tests.
@@ -119,6 +144,58 @@ object UrlNormalizerEngine {
         } catch (e: Throwable) {
             FALLBACK_WEB_URL_REGEX.matches(candidate)
         }
+    }
+
+    /**
+     * Returns true if [domain] belongs to a known search engine host.
+     */
+    fun isSearchEngineHost(domain: String?): Boolean {
+        if (domain.isNullOrBlank()) return false
+        return SEARCH_ENGINE_DOMAIN_REGEX.matches(domain.trim().lowercase(Locale.ENGLISH))
+    }
+
+    /**
+     * Returns true if [decodedText] appears to carry a search query, viewer path, or redirect payload.
+     */
+    fun hasSearchOrViewerPayload(decodedText: String): Boolean {
+        val lower = decodedText.lowercase(Locale.ENGLISH)
+        return lower.contains("?") ||
+            lower.contains("/search") ||
+            lower.contains("/amp/") ||
+            lower.contains("/turbo/") ||
+            lower.contains("/ru=") ||
+            lower.contains("/translate")
+    }
+
+    /**
+     * Extracts embedded target domains from search queries, AMP/Turbo paths,
+     * translate proxies, and redirect parameters (e.g. Google AMP, Yahoo RU=, Bing/DDG/Yandex/Brave).
+     */
+    fun extractEmbeddedDomains(decodedText: String): List<String> {
+        if (decodedText.isBlank()) return emptyList()
+        val found = LinkedHashSet<String>()
+
+        fun addCandidate(raw: String) {
+            val decoded = decodeUrl(raw)
+            for (match in DOMAIN_TOKEN_REGEX.findAll(decoded)) {
+                val candidate = normalizeWebsiteDomain(match.groupValues[1]) ?: continue
+                if (!isSearchEngineHost(candidate)) {
+                    found.add(candidate)
+                }
+            }
+        }
+
+        for (match in AMP_TURBO_PATH_REGEX.findAll(decodedText)) {
+            addCandidate(match.groupValues[1])
+        }
+        for (match in YAHOO_RU_REGEX.findAll(decodedText)) {
+            addCandidate(match.groupValues[1])
+        }
+        for (match in QUERY_PARAM_EXTRACT_REGEX.findAll(decodedText)) {
+            addCandidate(match.groupValues[1])
+        }
+
+        return found.toList()
     }
 
     /**
@@ -140,7 +217,8 @@ object UrlNormalizerEngine {
         }
 
         // Bing: strict adult filter flag
-        if (lower.contains("bing.com") && lower.contains("search") && lower.contains("&adlt=strict")) {
+        if (lower.contains("bing.com") && lower.contains("search") &&
+            (lower.contains("&adlt=strict") || lower.contains("?adlt=strict"))) {
             return true
         }
 
@@ -153,6 +231,12 @@ object UrlNormalizerEngine {
         // Yandex: family safe search flag
         if (lower.contains("yandex.") && lower.contains("search") &&
             (lower.contains("&family=yes") || lower.contains("?family=yes"))) {
+            return true
+        }
+
+        // Brave Search: strict safe search flag
+        if (lower.contains("search.brave.com") &&
+            (lower.contains("&safesearch=strict") || lower.contains("?safesearch=strict"))) {
             return true
         }
 

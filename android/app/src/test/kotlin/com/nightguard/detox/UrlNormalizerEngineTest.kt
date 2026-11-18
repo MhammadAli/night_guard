@@ -60,6 +60,28 @@ class UrlNormalizerEngineTest {
         // Yandex SafeSearch
         assertTrue(UrlNormalizerEngine.isUrlIsSafeUrl("https://yandex.com/search/?text=cars&family=yes"))
         assertFalse(UrlNormalizerEngine.isUrlIsSafeUrl("https://yandex.com/search/?text=cars"))
+
+        // Brave SafeSearch
+        assertTrue(UrlNormalizerEngine.isUrlIsSafeUrl("https://search.brave.com/search?q=cars&safesearch=strict"))
+        assertFalse(UrlNormalizerEngine.isUrlIsSafeUrl("https://search.brave.com/search?q=cars"))
+    }
+
+    @Test
+    fun testSearchEngineHostAndEmbeddedDomainExtraction() {
+        assertTrue(UrlNormalizerEngine.isSearchEngineHost("google.com"))
+        assertTrue(UrlNormalizerEngine.isSearchEngineHost("search.yahoo.com"))
+        assertTrue(UrlNormalizerEngine.isSearchEngineHost("safe.duckduckgo.com"))
+        assertTrue(UrlNormalizerEngine.isSearchEngineHost("search.brave.com"))
+        assertFalse(UrlNormalizerEngine.isSearchEngineHost("hardx.com"))
+
+        val ampDomains = UrlNormalizerEngine.extractEmbeddedDomains("https://www.google.com/amp/s/www.hardx.com/video")
+        assertTrue(ampDomains.contains("hardx.com"))
+
+        val yahooDomains = UrlNormalizerEngine.extractEmbeddedDomains("https://r.search.yahoo.com/_ylt=123/RU=https%3A%2F%2Fwww.hardx.com%2F/RK=2")
+        assertTrue(yahooDomains.contains("hardx.com"))
+
+        val queryDomains = UrlNormalizerEngine.extractEmbeddedDomains("https://www.bing.com/search?q=www.hardx.com&adlt=strict")
+        assertTrue(queryDomains.contains("hardx.com"))
     }
 
     @Test

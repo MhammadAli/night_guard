@@ -93,5 +93,17 @@ class SafeSearchEngineTest {
         assertFalse(SafeSearchEngine.isUrlIsSafeUrl("https://www.bing.com/search?q=flutter"))
         assertFalse(SafeSearchEngine.isUrlIsSafeUrl("https://yahoo.com/search?p=flutter"))
         assertFalse(SafeSearchEngine.isUrlIsSafeUrl("https://yandex.com/search?text=flutter"))
+        assertFalse(SafeSearchEngine.isUrlIsSafeUrl("https://search.brave.com/search?q=flutter"))
+    }
+
+    @Test
+    fun testSubdomainAndBraveSearchRewriting() {
+        val searchYahoo = SafeSearchEngine.preparedSafeSearchUrl("search.yahoo.com/search?p=news")
+        assertEquals("https://search.yahoo.com/search?p=news&vm=r", searchYahoo)
+        assertTrue(SafeSearchEngine.isUrlIsSafeUrl(searchYahoo))
+
+        val brave = SafeSearchEngine.preparedSafeSearchUrl("https://search.brave.com/search?q=kotlin")
+        assertEquals("https://search.brave.com/search?q=kotlin&safesearch=strict", brave)
+        assertTrue(SafeSearchEngine.isUrlIsSafeUrl(brave))
     }
 }

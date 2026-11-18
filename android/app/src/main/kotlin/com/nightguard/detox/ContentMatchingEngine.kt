@@ -140,6 +140,105 @@ object ContentMatchingEngine {
         isInitialized.set(true)
     }
 
+    private fun isDomainWhitelisted(domain: String, prefs: DetoxPreferences?): Boolean {
+        if (DEFAULT_SYSTEM_SAFE_DOMAINS.contains(domain) || customSafeDomains.contains(domain)) {
+            return true
+        }
+
+        val userWhitelist = (prefs?.userWebsiteWhitelist ?: emptySet()) + customUserWhitelist
+        for (allowedSite in userWhitelist) {
+            val cleanAllowed = UrlNormalizerEngine.normalizeWebsiteDomain(allowedSite)
+                ?: allowedSite.trim().lowercase(Locale.ENGLISH)
+            if (cleanAllowed.isNotEmpty() &&
+                (domain.equals(cleanAllowed, ignoreCase = true) || domain.endsWith(".$cleanAllowed"))
+            ) {
+                return true
+            }
+        }
+
+        val baseName = domain.substringBeforeLast(".")
+        val userWhitelistNoExt = (prefs?.userWhitelistWithoutExtension ?: emptySet()) + customUserWhitelistWithoutExtension
+        for (allowedBase in userWhitelistNoExt) {
+            val cleanBase = allowedBase.trim().lowercase(Locale.ENGLISH)
+            if (cleanBase.isNotEmpty() && baseName.equals(cleanBase, ignoreCase = true)) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    private fun checkDomainBlocklists(
+        domain: String,
+        isShoppingEnabled: Boolean,
+        isDatingEnabled: Boolean,
+        isGamingEnabled: Boolean,
+        isAiEnabled: Boolean,
+        userBlockedList: Set<String>
+    ): ContentMatchResult? {
+        if (isShoppingEnabled && matchesAnyInList(domain, SHOPPING_DOMAINS)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "Shopping Blocked",
+                message = "Online shopping is currently restricted.",
+                category = "SHOPPING",
+                matchedTerm = domain
+            )
+        }
+
+        if (isDatingEnabled && matchesAnyInList(domain, DATING_DOMAINS)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "Dating Site Blocked",
+                message = "Dating sites are currently restricted.",
+                category = "DATING",
+                matchedTerm = domain
+            )
+        }
+
+        if (isGamingEnabled && matchesAnyInList(domain, GAMING_DOMAINS)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "Gaming Blocked",
+                message = "Gaming platforms are currently restricted.",
+                category = "GAMING",
+                matchedTerm = domain
+            )
+        }
+
+        if (isAiEnabled && matchesAnyInList(domain, AI_TOOL_DOMAINS)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "AI App Blocked",
+                message = "AI tool access is restricted.",
+                category = "AI_TOOL",
+                matchedTerm = domain
+            )
+        }
+
+        if (userBlockedList.isNotEmpty() && matchesAnyInList(domain, userBlockedList)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "Website Blocked",
+                message = "This website is on your personal blocklist.",
+                category = "CUSTOM_WEBSITE",
+                matchedTerm = domain
+            )
+        }
+
+        if (NormalizedDomainFastMatcher.isReady() && NormalizedDomainFastMatcher.isBlocked(domain)) {
+            return ContentMatchResult(
+                shouldBlock = true,
+                title = "Website Restricted",
+                message = "Access to this website ($domain) is restricted by Night Guard.",
+                category = "RESTRICTED_DOMAIN",
+                matchedTerm = domain
+            )
+        }
+
+        return null
+    }
+
     /**
      * Evaluates raw content extracted from an address bar or on-screen text node.
      * Thread-safe; executed on Dispatchers.Default off the main UI thread.
@@ -167,113 +266,50 @@ object ContentMatchingEngine {
         val isAiEnabled = overrideAiBlocking ?: (prefs?.isAiAppBlockingEnabled ?: false)
         val isWhiteSpaceAllow = overrideWhiteSpaceAllow ?: (prefs?.isWhiteSpaceAllow ?: true)
 
+        val isSearchWithPayload = normalizedDomain != null &&
+            UrlNormalizerEngine.isSearchEngineHost(normalizedDomain) &&
+            UrlNormalizerEngine.hasSearchOrViewerPayload(decodedText)
+
         // ====================================================================
         // LAYER 1: WHITELIST VERIFICATION (Bypass Engine)
         // ====================================================================
-        if (normalizedDomain != null) {
-            // A. Built-in system safe domains
-            if (DEFAULT_SYSTEM_SAFE_DOMAINS.contains(normalizedDomain) ||
-                customSafeDomains.contains(normalizedDomain)) {
+        // Note: Search engine URLs with queries/AMP/Turbo/redirect payloads must still
+        // pass through Layer 2 (embedded domains) and Layer 3 (restricted keywords).
+        if (!isSearchWithPayload && normalizedDomain != null) {
+            if (isDomainWhitelisted(normalizedDomain, prefs)) {
                 return ContentMatchResult(shouldBlock = false)
             }
 
-            // B. User's custom whitelist (exact & subdomain matching)
-            val userWhitelist = (prefs?.userWebsiteWhitelist ?: emptySet()) + customUserWhitelist
-            for (allowedSite in userWhitelist) {
-                val cleanAllowed = UrlNormalizerEngine.normalizeWebsiteDomain(allowedSite) ?: allowedSite.trim().lowercase(Locale.ENGLISH)
-                if (cleanAllowed.isNotEmpty()) {
-                    if (normalizedDomain.equals(cleanAllowed, ignoreCase = true) ||
-                        normalizedDomain.endsWith(".$cleanAllowed")) {
-                        return ContentMatchResult(shouldBlock = false) // ALLOW
-                    }
-                }
-            }
-
-            // C. Extensionless whitelist (e.g. "github" matches "github.com")
-            val baseName = normalizedDomain.substringBeforeLast(".")
-            val userWhitelistNoExt = (prefs?.userWhitelistWithoutExtension ?: emptySet()) + customUserWhitelistWithoutExtension
-            for (allowedBase in userWhitelistNoExt) {
-                val cleanBase = allowedBase.trim().lowercase(Locale.ENGLISH)
-                if (cleanBase.isNotEmpty() && baseName.equals(cleanBase, ignoreCase = true)) {
-                    return ContentMatchResult(shouldBlock = false) // ALLOW
-                }
-            }
-
-            // D. Search engine SafeSearch bypass
             if (UrlNormalizerEngine.isUrlIsSafeUrl(decodedText)) {
-                return ContentMatchResult(shouldBlock = false) // ALLOW
+                return ContentMatchResult(shouldBlock = false)
             }
         }
 
         // ====================================================================
         // LAYER 2: CATEGORY-BASED BLOCKLIST COMPARISON
         // ====================================================================
-        if (normalizedDomain != null) {
-            // Shopping Filter
-            if (isShoppingEnabled && matchesAnyInList(normalizedDomain, SHOPPING_DOMAINS)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "Shopping Blocked",
-                    message = "Online shopping is currently restricted.",
-                    category = "SHOPPING",
-                    matchedTerm = normalizedDomain
-                )
+        val candidateDomains = LinkedHashSet<String>()
+        if (normalizedDomain != null && !UrlNormalizerEngine.isSearchEngineHost(normalizedDomain)) {
+            candidateDomains.add(normalizedDomain)
+        }
+        for (embedded in UrlNormalizerEngine.extractEmbeddedDomains(decodedText)) {
+            if (!isDomainWhitelisted(embedded, prefs)) {
+                candidateDomains.add(embedded)
             }
+        }
 
-            // Dating Filter
-            if (isDatingEnabled && matchesAnyInList(normalizedDomain, DATING_DOMAINS)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "Dating Site Blocked",
-                    message = "Dating sites are currently restricted.",
-                    category = "DATING",
-                    matchedTerm = normalizedDomain
-                )
-            }
-
-            // Gaming Filter
-            if (isGamingEnabled && matchesAnyInList(normalizedDomain, GAMING_DOMAINS)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "Gaming Blocked",
-                    message = "Gaming platforms are currently restricted.",
-                    category = "GAMING",
-                    matchedTerm = normalizedDomain
-                )
-            }
-
-            // AI Tools Filter
-            if (isAiEnabled && matchesAnyInList(normalizedDomain, AI_TOOL_DOMAINS)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "AI App Blocked",
-                    message = "AI tool access is restricted.",
-                    category = "AI_TOOL",
-                    matchedTerm = normalizedDomain
-                )
-            }
-
-            // Custom User Blocked Websites
-            val userBlockedList = (prefs?.customUserBlockedWebsites ?: emptySet()) + customUserBlockedWebsites
-            if (userBlockedList.isNotEmpty() && matchesAnyInList(normalizedDomain, userBlockedList)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "Website Blocked",
-                    message = "This website is on your personal blocklist.",
-                    category = "CUSTOM_WEBSITE",
-                    matchedTerm = normalizedDomain
-                )
-            }
-
-            // Million-Domain Fast Matcher (e.g. normalized_domains.txt)
-            if (NormalizedDomainFastMatcher.isReady() && NormalizedDomainFastMatcher.isBlocked(decodedText)) {
-                return ContentMatchResult(
-                    shouldBlock = true,
-                    title = "Website Restricted",
-                    message = "Access to this website ($normalizedDomain) is restricted by Night Guard.",
-                    category = "RESTRICTED_DOMAIN",
-                    matchedTerm = normalizedDomain
-                )
+        val userBlockedList = (prefs?.customUserBlockedWebsites ?: emptySet()) + customUserBlockedWebsites
+        for (candidate in candidateDomains) {
+            val blockMatch = checkDomainBlocklists(
+                domain = candidate,
+                isShoppingEnabled = isShoppingEnabled,
+                isDatingEnabled = isDatingEnabled,
+                isGamingEnabled = isGamingEnabled,
+                isAiEnabled = isAiEnabled,
+                userBlockedList = userBlockedList
+            )
+            if (blockMatch != null) {
+                return blockMatch
             }
         }
 
@@ -315,10 +351,10 @@ object ContentMatchingEngine {
             }
         }
 
-        // Also check if normalizedDomain matches keywords
-        if (normalizedDomain != null) {
+        // 3. Also check if any candidate domain matches restricted keywords
+        for (candidate in candidateDomains) {
             for (pattern in precompiledSanitizedPatterns) {
-                val match = pattern.find(normalizedDomain)
+                val match = pattern.find(candidate)
                 if (match != null) {
                     val matchedWord = match.value
                     return ContentMatchResult(

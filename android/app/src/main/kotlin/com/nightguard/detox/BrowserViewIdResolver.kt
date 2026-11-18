@@ -24,9 +24,13 @@ object BrowserViewIdResolver {
     // Avoids checking 3-5 fallback IDs on every frame once the active one is identified
     private val workingViewIdCache = ConcurrentHashMap<String, String>()
 
-    // Set of known browser package prefixes/identifiers
+    // Set of known browser & search app package prefixes/identifiers
     private val SUPPORTED_BROWSER_PACKAGES = setOf(
         "com.android.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "org.chromium.chrome",
         "org.mozilla.firefox",
         "org.mozilla.rocket",
         "com.brave.browser",
@@ -36,7 +40,12 @@ object BrowserViewIdResolver {
         "org.torproject.torbrowser",
         "com.vivaldi.browser",
         "com.microsoft.emmx",
+        "com.microsoft.bing",
         "com.google.android.apps.searchlite",
+        "com.google.android.googlequicksearchbox",
+        "com.duckduckgo.mobile.android",
+        "com.yandex.browser",
+        "ru.yandex.searchplugin",
         "com.instantbits.cast.webvideo",
         "com.hsv.freeadblockerbrowser",
         "com.aloha.browser",
@@ -170,16 +179,50 @@ object BrowserViewIdResolver {
     }
 
     /**
-     * Hardcoded View-ID mappings for 14 major Android browsers.
+     * Returns View IDs used by Chromium / browser Preview Page bottom sheets and link context menus.
+     */
+    fun getBrowserPreviewViewIds(packageName: String): List<String> {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return emptyList()
+        return listOf(
+            "$pkg:id/origin",
+            "$pkg:id/title",
+            "$pkg:id/sheet_title",
+            "$pkg:id/subtitle",
+            "$pkg:id/publisher",
+            "$pkg:id/context_menu_title",
+            "$pkg:id/title_and_url",
+            "$pkg:id/url",
+            "$pkg:id/toolbar_url"
+        )
+    }
+
+    /**
+     * Returns View IDs that uniquely indicate an open Chrome/Chromium Preview Page bottom sheet.
+     */
+    fun getPreviewSheetMarkerViewIds(packageName: String): List<String> {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return emptyList()
+        return listOf(
+            "$pkg:id/open_in_new_tab",
+            "$pkg:id/ephemeral_tab_control_bar"
+        )
+    }
+
+    /**
+     * Hardcoded View-ID mappings for major Android browsers and search apps.
      */
     private fun getBrowserViewIds(pkg: String): ArrayList<String> {
         val lowerPkg = pkg.lowercase()
 
-        // 1. Google Chrome
-        if (lowerPkg.contains("com.android.chrome")) {
+        // 1. Google Chrome & Chromium variants
+        if (lowerPkg.contains("com.android.chrome") ||
+            lowerPkg.contains("com.chrome.") ||
+            lowerPkg.contains("org.chromium.chrome")
+        ) {
             return arrayListOf(
-                "com.android.chrome:id/url_bar",
-                "com.android.chrome:id/title_bar"
+                "$pkg:id/url_bar",
+                "$pkg:id/title_bar"
             )
         }
 
@@ -227,14 +270,27 @@ object BrowserViewIdResolver {
             return arrayListOf("com.vivaldi.browser:id/url_bar")
         }
 
-        // 10. Microsoft Edge
+        // 10. Microsoft Edge & Bing App
         if (lowerPkg.contains("com.microsoft.emmx")) {
             return arrayListOf("com.microsoft.emmx:id/url_bar")
         }
+        if (lowerPkg.contains("com.microsoft.bing")) {
+            return arrayListOf(
+                "com.microsoft.bing:id/url_bar",
+                "com.microsoft.bing:id/search_box"
+            )
+        }
 
-        // 11. Google Go (Search Lite)
+        // 11. Google Go (Search Lite) & Google App
         if (lowerPkg.contains("com.google.android.apps.searchlite")) {
             return arrayListOf("com.google.android.apps.searchlite:id/webx_url_bar")
+        }
+        if (lowerPkg.contains("com.google.android.googlequicksearchbox")) {
+            return arrayListOf(
+                "com.google.android.googlequicksearchbox:id/url_bar",
+                "com.google.android.googlequicksearchbox:id/googleapp_search_box",
+                "com.google.android.googlequicksearchbox:id/search_box"
+            )
         }
 
         // 12. Web Video Cast
@@ -252,9 +308,31 @@ object BrowserViewIdResolver {
             return arrayListOf("com.aloha.browser:id/addressBarEditText")
         }
 
-        // 15. Samsung Internet (Bonus extension)
+        // 15. Samsung Internet
         if (lowerPkg.contains("com.sec.android.app.sbrowser")) {
             return arrayListOf("com.sec.android.app.sbrowser:id/location_bar_edit_text")
+        }
+
+        // 16. DuckDuckGo Privacy Browser
+        if (lowerPkg.contains("com.duckduckgo.mobile.android")) {
+            return arrayListOf(
+                "com.duckduckgo.mobile.android:id/omnibarTextInput",
+                "com.duckduckgo.mobile.android:id/url_bar"
+            )
+        }
+
+        // 17. Yandex Browser & Yandex Search App
+        if (lowerPkg.contains("com.yandex.browser")) {
+            return arrayListOf(
+                "com.yandex.browser:id/bro_omnibar_address_title_text",
+                "com.yandex.browser:id/url_bar"
+            )
+        }
+        if (lowerPkg.contains("ru.yandex.searchplugin")) {
+            return arrayListOf(
+                "ru.yandex.searchplugin:id/bro_omnibar_address_title_text",
+                "ru.yandex.searchplugin:id/url_bar"
+            )
         }
 
         return arrayListOf()

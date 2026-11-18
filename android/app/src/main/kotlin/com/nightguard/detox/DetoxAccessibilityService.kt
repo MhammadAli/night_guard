@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,13 +28,8 @@ class DetoxAccessibilityService : AccessibilityService() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
 
-    // Optimization: Debounce / Deduplicate repeated events on identical URL
-    @Volatile
-    private var lastEvaluatedUrl: String? = null
-    @Volatile
-    private var lastEvaluatedPackage: String? = null
-    @Volatile
-    private var lastEvaluatedTime: Long = 0L
+    // Optimization: Debounce / Deduplicate repeated events per package & view source
+    private val lastEvaluatedBySource = ConcurrentHashMap<String, Pair<String, Long>>()
 
     private var lastTriggerTime = 0L
     private val preventUninstallDefaultMessage = "Settings modification is restricted by Night Guard."
@@ -560,8 +556,13 @@ class DetoxAccessibilityService : AccessibilityService() {
     ) {
         val packageName = event.packageName?.toString() ?: rootNode.packageName?.toString() ?: return
 
-        // Step 1: Check if the foreground package is a browser
+        // Step 1: Check if the foreground package is a browser or search app
         if (BrowserViewIdResolver.isSupportedBrowser(packageName)) {
+            if (isPreviewPageClick(event)) {
+                Log.w(TAG, "Blocked Preview Page menu action in $packageName")
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
             checkUrlInSupportedBrowsers(packageName, event, rootNode)
             return
         }
@@ -573,39 +574,124 @@ class DetoxAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isPreviewPageClick(event: AccessibilityEvent): Boolean {
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return false
+        val eventText = event.text.joinToString(" ") { it?.toString() ?: "" }.lowercase(Locale.ROOT)
+        val sourceText = (event.source?.text?.toString() ?: "").lowercase(Locale.ROOT)
+        val sourceDesc = (event.source?.contentDescription?.toString() ?: "").lowercase(Locale.ROOT)
+        val combined = "$eventText $sourceText $sourceDesc"
+        return combined.contains("preview page") || combined.contains("معاينة الصفحة")
+    }
+
+    private fun collectBrowserRoots(
+        primaryRoot: AccessibilityNodeInfo,
+        packageName: String
+    ): List<AccessibilityNodeInfo> {
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        roots.add(primaryRoot)
+        try {
+            for (window in windows ?: emptyList()) {
+                val winRoot = window.root ?: continue
+                if (winRoot != primaryRoot && winRoot.packageName?.toString() == packageName) {
+                    roots.add(winRoot)
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back to primaryRoot if multi-window inspection is unavailable
+        }
+        return roots
+    }
+
     private fun checkUrlInSupportedBrowsers(
         packageName: String,
         event: AccessibilityEvent,
         rootNode: AccessibilityNodeInfo
     ) {
-        // Query prioritized View IDs (Working Cache -> Hardcoded 14 Browsers -> SQLite DB)
+        val browserRoots = collectBrowserRoots(rootNode, packageName)
+
+        // 1. Inspect Preview Page bottom sheets & link context menus across browser windows
+        //    (Must run independently of url_bar so background safe URLs cannot mask a preview sheet)
+        val hasPreviewSheet = inspectBrowserPreviewNodes(packageName, browserRoots)
+
+        // 2. Inspect main address bar View IDs (Working Cache -> Hardcoded -> SQLite DB)
         val targetViewIds = BrowserViewIdResolver.resolveTargetViewIds(packageName, this)
-
-        // Search the AccessibilityNode hierarchy for the address bar view ID
-        for (viewId in targetViewIds) {
-            val matchedNodes = blockerFindAccessibilityNodeInfosByViewId(rootNode, viewId)
-            if (!matchedNodes.isNullOrEmpty()) {
-                val handled = checkInBrowserTextNode(matchedNodes, viewId, packageName)
-                if (handled) return
-            }
-        }
-
-        // Fallback: If address bar View ID changed in browser update, check focused editable input
-        try {
-            val focusedNode = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            if (focusedNode != null && focusedNode.isEditable) {
-                val text = focusedNode.text?.toString()
-                if (!text.isNullOrBlank()) {
-                    val rawUrlOrQuery = text.trim()
-                    if (handleSafeSearchEnforcement(focusedNode, rawUrlOrQuery, packageName)) {
-                        return
+        var foundAddressBar = false
+        for (root in browserRoots) {
+            for (viewId in targetViewIds) {
+                val matchedNodes = blockerFindAccessibilityNodeInfosByViewId(root, viewId)
+                if (!matchedNodes.isNullOrEmpty()) {
+                    if (checkInBrowserTextNode(matchedNodes, viewId, packageName)) {
+                        foundAddressBar = true
+                        break
                     }
-                    processExtractedContent(rawUrlOrQuery, packageName)
                 }
             }
-        } catch (e: Exception) {
-            // Safe fallback
+            if (foundAddressBar) break
         }
+
+        // 3. Fallback: check focused editable input if address bar View ID wasn't found
+        if (!foundAddressBar) {
+            try {
+                val focusedNode = rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                if (focusedNode != null && focusedNode.isEditable) {
+                    val text = focusedNode.text?.toString()?.trim()
+                    if (!text.isNullOrEmpty()) {
+                        foundAddressBar = true
+                        processExtractedContent(text, packageName, sourceKey = "focused_input")
+                        handleSafeSearchEnforcement(focusedNode, text, packageName)
+                    }
+                }
+            } catch (_: Exception) {
+                // Safe fallback
+            }
+        }
+
+        // 4. Fallback text scan when a Preview Sheet is active or no address bar was found
+        //    (Covers in-app search WebViews like Google App / Bing App and renamed preview headers)
+        if (hasPreviewSheet || !foundAddressBar) {
+            for (root in browserRoots) {
+                val extractedTexts = mutableListOf<String>()
+                collectNodeTexts(root, extractedTexts, maxCount = 25)
+                if (extractedTexts.isNotEmpty()) {
+                    processExtractedContent(
+                        extractedTexts.joinToString(" "),
+                        packageName,
+                        sourceKey = if (hasPreviewSheet) "preview_scan" else "webview_scan"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun inspectBrowserPreviewNodes(
+        packageName: String,
+        browserRoots: List<AccessibilityNodeInfo>
+    ): Boolean {
+        val markerIds = BrowserViewIdResolver.getPreviewSheetMarkerViewIds(packageName)
+        val previewIds = BrowserViewIdResolver.getBrowserPreviewViewIds(packageName)
+        var hasPreviewSheet = false
+
+        for (root in browserRoots) {
+            for (markerId in markerIds) {
+                if (!blockerFindAccessibilityNodeInfosByViewId(root, markerId).isNullOrEmpty()) {
+                    hasPreviewSheet = true
+                    break
+                }
+            }
+
+            for (previewId in previewIds) {
+                val nodes = blockerFindAccessibilityNodeInfosByViewId(root, previewId) ?: continue
+                for (node in nodes) {
+                    val text = node.text?.toString()?.trim()
+                    if (!text.isNullOrEmpty()) {
+                        val pkgName = node.packageName?.toString() ?: packageName
+                        processExtractedContent(text, pkgName, sourceKey = "preview:$previewId")
+                    }
+                }
+            }
+        }
+
+        return hasPreviewSheet
     }
 
     private fun checkInBrowserTextNode(
@@ -623,13 +709,13 @@ class DetoxAccessibilityService : AccessibilityService() {
                     // Optimization #3: Cache working View ID for O(1) instant match
                     BrowserViewIdResolver.cacheWorkingViewId(pkgName, viewId)
 
-                    // Step 1: SafeSearch Enforcement (Anti-Loop Debounce & In-Tab Injection / Fallback)
-                    if (handleSafeSearchEnforcement(node, rawUrlOrQuery, pkgName)) {
-                        return true
-                    }
+                    // Always evaluate URL/query content first so restricted searches or
+                    // AMP/Turbo/redirect URLs are blocked even if SafeSearch is active
+                    processExtractedContent(rawUrlOrQuery, pkgName, sourceKey = "url_bar")
 
-                    // Step 2: Pass extracted raw string to background matching pipeline
-                    return processExtractedContent(rawUrlOrQuery, pkgName)
+                    // SafeSearch Enforcement (Anti-Loop Debounce & In-Tab Injection / Fallback)
+                    handleSafeSearchEnforcement(node, rawUrlOrQuery, pkgName)
+                    return true
                 }
             }
         }
@@ -757,17 +843,21 @@ class DetoxAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun processExtractedContent(rawContent: String, packageName: String): Boolean {
+    private fun processExtractedContent(
+        rawContent: String,
+        packageName: String,
+        sourceKey: String = "default"
+    ): Boolean {
         val now = System.currentTimeMillis()
+        val cacheKey = "$packageName|$sourceKey"
+        val previous = lastEvaluatedBySource[cacheKey]
 
-        // Critical Optimization: Skip duplicate evaluations while scrolling
-        if (rawContent == lastEvaluatedUrl && packageName == lastEvaluatedPackage && (now - lastEvaluatedTime) < 1500L) {
+        // Critical Optimization: Skip duplicate evaluations per source while scrolling
+        if (previous != null && previous.first == rawContent && (now - previous.second) < 1500L) {
             return false
         }
 
-        lastEvaluatedUrl = rawContent
-        lastEvaluatedPackage = packageName
-        lastEvaluatedTime = now
+        lastEvaluatedBySource[cacheKey] = Pair(rawContent, now)
 
         // Critical Optimization #1: Move matching logic off the UI thread to Dispatchers.Default
         val appContext = applicationContext

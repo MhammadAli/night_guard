@@ -123,4 +123,19 @@ class BrowserViewIdResolverTest {
         BrowserViewIdResolver.clearCache(chromePkg)
         assertNull(BrowserViewIdResolver.getCachedWorkingViewId(chromePkg))
     }
+
+    @Test
+    fun testPreviewViewIdsAndSearchAppSupport() {
+        val previewIds = BrowserViewIdResolver.getBrowserPreviewViewIds("com.android.chrome")
+        assertTrue(previewIds.contains("com.android.chrome:id/origin"))
+        assertTrue(previewIds.contains("com.android.chrome:id/title"))
+
+        val markerIds = BrowserViewIdResolver.getPreviewSheetMarkerViewIds("com.android.chrome")
+        assertTrue(markerIds.contains("com.android.chrome:id/open_in_new_tab"))
+
+        assertTrue(BrowserViewIdResolver.isSupportedBrowser("com.google.android.googlequicksearchbox"))
+        assertTrue(BrowserViewIdResolver.isSupportedBrowser("com.microsoft.bing"))
+        assertTrue(BrowserViewIdResolver.isSupportedBrowser("com.duckduckgo.mobile.android"))
+        assertTrue(BrowserViewIdResolver.isSupportedBrowser("com.yandex.browser"))
+    }
 }

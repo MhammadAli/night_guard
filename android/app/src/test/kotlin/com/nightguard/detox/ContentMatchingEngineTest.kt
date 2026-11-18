@@ -217,4 +217,77 @@ class ContentMatchingEngineTest {
         val cleanResult = ContentMatchingEngine.evaluateContent(cleanUrl, "com.android.chrome")
         assertFalse("Clean URL must be allowed", cleanResult.shouldBlock)
     }
+
+    // ========================================================================
+    // SEARCH ENGINE QUERIES, PROXIES & PREVIEW PAGE TESTS
+    // ========================================================================
+
+    @Test
+    fun testRestrictedSearchQueriesBlockedAcrossAllSearchEngines() {
+        ContentMatchingEngine.customUserBlockedWebsites.add("hardx.com")
+
+        val blockedSearchUrls = listOf(
+            "https://www.google.com/search?q=porn&safe=active",
+            "https://www.bing.com/search?q=porn&adlt=strict",
+            "https://safe.duckduckgo.com/?q=porn",
+            "https://search.yahoo.com/search?p=porn&vm=r",
+            "https://yandex.com/search/?text=porn&family=yes",
+            "https://search.brave.com/search?q=porn&safesearch=strict",
+            "https://www.google.com/search?q=hardx.com&safe=active",
+            "https://www.bing.com/search?q=www.hardx.com&adlt=strict",
+            "https://search.yahoo.com/search?p=hardx.com&vm=r"
+        )
+
+        for (url in blockedSearchUrls) {
+            val result = ContentMatchingEngine.evaluateContent(url, "com.android.chrome")
+            assertTrue("Expected restricted search URL to be blocked: $url", result.shouldBlock)
+        }
+
+        val safeSearchUrls = listOf(
+            "https://www.google.com/search?q=flutter+tutorial&safe=active",
+            "https://www.bing.com/search?q=kotlin+coroutines&adlt=strict",
+            "https://safe.duckduckgo.com/?q=weather",
+            "https://search.yahoo.com/search?p=stocks&vm=r",
+            "https://yandex.com/search/?text=books&family=yes",
+            "https://search.brave.com/search?q=android+accessibility&safesearch=strict"
+        )
+
+        for (url in safeSearchUrls) {
+            val result = ContentMatchingEngine.evaluateContent(url, "com.android.chrome")
+            assertFalse("Expected clean search URL to be allowed: $url", result.shouldBlock)
+        }
+    }
+
+    @Test
+    fun testSearchEngineProxyAndRedirectBypassBlocked() {
+        ContentMatchingEngine.customUserBlockedWebsites.add("hardx.com")
+
+        val proxyUrls = listOf(
+            "https://www.google.com/amp/s/www.hardx.com/videos",
+            "https://translate.google.com/translate?u=https://www.hardx.com/",
+            "https://yandex.com/turbo/s/hardx.com/page",
+            "https://r.search.yahoo.com/_ylt=Awr/RU=https%3A%2F%2Fwww.hardx.com%2F/RK=2"
+        )
+
+        for (url in proxyUrls) {
+            val result = ContentMatchingEngine.evaluateContent(url, "com.android.chrome")
+            assertTrue("Expected search proxy/redirect URL to be blocked: $url", result.shouldBlock)
+        }
+    }
+
+    @Test
+    fun testPreviewPageOriginAndTitleDetection() {
+        ContentMatchingEngine.customUserBlockedWebsites.add("hardx.com")
+
+        // Preview sheet :id/origin text
+        val originResult = ContentMatchingEngine.evaluateContent("www.hardx.com", "com.android.chrome")
+        assertTrue("Preview sheet origin domain must be blocked", originResult.shouldBlock)
+
+        // Preview sheet :id/title text
+        val titleResult = ContentMatchingEngine.evaluateContent(
+            "Watch All Alyx Star Porn Videos | H...",
+            "com.android.chrome"
+        )
+        assertTrue("Preview sheet restricted title must be blocked", titleResult.shouldBlock)
+    }
 }

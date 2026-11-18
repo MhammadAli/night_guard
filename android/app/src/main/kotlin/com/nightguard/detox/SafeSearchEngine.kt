@@ -24,9 +24,14 @@ object SafeSearchEngine {
         return getVaildRawUrlToSafeSeachUrl(validRawUrl)
     }
 
+    private val PRESERVED_SUBDOMAIN_PREFIXES = listOf(
+        "www.", "search.", "safe.", "images.", "video.", "videos.", "m.", "translate.", "r."
+    )
+
     /**
      * Strips leading protocol, spaces, and ensures well-formed URL structure.
      * E.g. "google.com/search?q=test" -> "https://www.google.com/search?q=test"
+     *      "search.yahoo.com/search?p=test" -> "https://search.yahoo.com/search?p=test"
      */
     fun crateValidRawUrl(inputUrl: String): String {
         if (inputUrl.isBlank()) return ""
@@ -35,11 +40,14 @@ object SafeSearchEngine {
         cleaned = cleaned.removePrefix("https://")
         cleaned = cleaned.removePrefix("http://")
 
+        val hostPart = cleaned.substringBefore("/").substringBefore("?").lowercase(Locale.ENGLISH)
+        val hasPreservedSubdomain = PRESERVED_SUBDOMAIN_PREFIXES.any { hostPart.startsWith(it) }
+
         val sb = StringBuilder()
         if (!cleaned.contains("://")) {
             sb.append("https://")
         }
-        if (!cleaned.startsWith("www.") && !cleaned.contains("://www.")) {
+        if (!hasPreservedSubdomain && !cleaned.contains("://www.")) {
             sb.append("www.")
         }
         sb.append(cleaned)
@@ -51,15 +59,24 @@ object SafeSearchEngine {
         return finalUrl
     }
 
+    private fun appendQueryParam(urlStr: String, param: String): String {
+        if (urlStr.contains("&$param") || urlStr.contains("?$param")) {
+            return urlStr
+        }
+        val separator = if (urlStr.contains("?")) "&" else "?"
+        return "$urlStr$separator$param"
+    }
+
     /**
      * Detects search engine domain and query path, appending engine-specific SafeSearch flags.
      *
      * Rules:
-     * 1. Google (google.com/search)      -> Appends &safe=active
-     * 2. DuckDuckGo (duckduckgo.com)     -> Subdomain safe.duckduckgo.com
-     * 3. Bing (bing.com/search)          -> Appends &adlt=strict
-     * 4. Yahoo (yahoo.com/search)        -> Appends &vm=r
-     * 5. Yandex (yandex.com/search)      -> Appends &family=yes
+     * 1. Google (google.* /search,/images,/videos) -> Appends &safe=active
+     * 2. DuckDuckGo (duckduckgo.com)                -> Subdomain safe.duckduckgo.com
+     * 3. Bing (bing.com /search,/images,/videos)    -> Appends &adlt=strict
+     * 4. Yahoo (yahoo.com /search)                  -> Appends &vm=r
+     * 5. Yandex (yandex.* /search)                  -> Appends &family=yes
+     * 6. Brave Search (search.brave.com)            -> Appends &safesearch=strict
      */
     fun getVaildRawUrlToSafeSeachUrl(formattedUrl: String): String {
         if (formattedUrl.isEmpty()) return ""
@@ -68,19 +85,11 @@ object SafeSearchEngine {
             val url = URL(formattedUrl)
             val host = (url.host ?: "").lowercase(Locale.ENGLISH)
             val path = (url.path ?: "").lowercase(Locale.ENGLISH)
-            val sb = StringBuilder()
+            val isSearchOrMediaPath = path.contains("search") || path.contains("images") || path.contains("videos")
 
             // 1. Google (e.g., google.com, google.co.uk, google.de, google.com.eg)
-            if (host.contains("google") && path.contains("search")) {
-                sb.append(formattedUrl)
-                if (!formattedUrl.contains("&safe=active") && !formattedUrl.contains("?safe=active")) {
-                    if (formattedUrl.contains("?")) {
-                        sb.append("&safe=active")
-                    } else {
-                        sb.append("?safe=active")
-                    }
-                }
-                return sb.toString()
+            if (host.contains("google") && isSearchOrMediaPath) {
+                return appendQueryParam(formattedUrl, "safe=active")
             }
 
             // 2. DuckDuckGo (duckduckgo.com -> safe.duckduckgo.com)
@@ -90,48 +99,28 @@ object SafeSearchEngine {
                     ddgUrl = ddgUrl.replace("www.duckduckgo.com", "safe.duckduckgo.com")
                     ddgUrl = ddgUrl.replace("://duckduckgo.com", "://safe.duckduckgo.com")
                 }
-                sb.append(ddgUrl.replace("www.", ""))
-                return sb.toString()
+                return ddgUrl.replace("://www.", "://")
             }
 
             // 3. Bing (bing.com/search -> append &adlt=strict)
-            if (host.contains("bing.com") && path.contains("search")) {
-                sb.append(formattedUrl)
-                if (!formattedUrl.contains("&adlt=strict") && !formattedUrl.contains("?adlt=strict")) {
-                    if (formattedUrl.contains("?")) {
-                        sb.append("&adlt=strict")
-                    } else {
-                        sb.append("?adlt=strict")
-                    }
-                }
-                return sb.toString()
+            if (host.contains("bing.com") && isSearchOrMediaPath) {
+                return appendQueryParam(formattedUrl, "adlt=strict")
             }
 
-            // 4. Yahoo (yahoo.com/search -> append &vm=r)
+            // 4. Yahoo (yahoo.com/search or search.yahoo.com/search -> append &vm=r)
             if (host.contains("yahoo.com") && path.contains("search")) {
-                val cleanedYahoo = formattedUrl.replace("www.", "")
-                sb.append(cleanedYahoo)
-                if (!cleanedYahoo.contains("&vm=r") && !cleanedYahoo.contains("?vm=r")) {
-                    if (cleanedYahoo.contains("?")) {
-                        sb.append("&vm=r")
-                    } else {
-                        sb.append("?vm=r")
-                    }
-                }
-                return sb.toString()
+                val cleanedYahoo = formattedUrl.replace("://www.", "://")
+                return appendQueryParam(cleanedYahoo, "vm=r")
             }
 
             // 5. Yandex (yandex.com/search -> append &family=yes)
             if (host.contains("yandex") && path.contains("search")) {
-                sb.append(formattedUrl)
-                if (!formattedUrl.contains("&family=yes") && !formattedUrl.contains("?family=yes")) {
-                    if (formattedUrl.contains("?")) {
-                        sb.append("&family=yes")
-                    } else {
-                        sb.append("?family=yes")
-                    }
-                }
-                return sb.toString()
+                return appendQueryParam(formattedUrl, "family=yes")
+            }
+
+            // 6. Brave Search (search.brave.com -> append &safesearch=strict)
+            if (host.contains("search.brave.com") && (path.contains("search") || path.contains("images") || path.contains("videos"))) {
+                return appendQueryParam(formattedUrl, "safesearch=strict")
             }
 
             ""
@@ -144,37 +133,6 @@ object SafeSearchEngine {
      * Checks if a URL already complies with SafeSearch parameters.
      */
     fun isUrlIsSafeUrl(url: String): Boolean {
-        val lower = url.lowercase(Locale.ENGLISH)
-
-        // Google: contains "google" + "search" + ("&safe=active" OR "?safe=active")
-        if (lower.contains("google") && lower.contains("search") &&
-            (lower.contains("&safe=active") || lower.contains("?safe=active"))) {
-            return true
-        }
-
-        // DuckDuckGo: uses safe.duckduckgo.com subdomain
-        if (lower.contains("safe.duckduckgo.com")) {
-            return true
-        }
-
-        // Bing: contains "bing.com" + "search" + ("&adlt=strict" OR "?adlt=strict")
-        if (lower.contains("bing.com") && lower.contains("search") &&
-            (lower.contains("&adlt=strict") || lower.contains("?adlt=strict"))) {
-            return true
-        }
-
-        // Yahoo: contains "yahoo.com" + "search" + ("&vm=r" OR "?vm=r")
-        if (lower.contains("yahoo.com") && lower.contains("search") &&
-            (lower.contains("&vm=r") || lower.contains("?vm=r"))) {
-            return true
-        }
-
-        // Yandex: contains "yandex" + "search" + ("&family=yes" OR "?family=yes")
-        if (lower.contains("yandex") && lower.contains("search") &&
-            (lower.contains("&family=yes") || lower.contains("?family=yes"))) {
-            return true
-        }
-
-        return false
+        return UrlNormalizerEngine.isUrlIsSafeUrl(url)
     }
 }
