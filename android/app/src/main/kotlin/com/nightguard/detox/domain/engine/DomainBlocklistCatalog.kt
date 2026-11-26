@@ -45,9 +45,10 @@ internal object DomainBlocklistCatalog {
     )
 
     val DEFAULT_RESTRICTED_KEYWORDS = listOf(
-        "porn", "xxx", "sex", "hentai", "nsfw", "nude", "naked",
-        "erotic", "fetish", "webcam", "strip", "masturbat", "boobs",
-        "escort", "incest", "playboy", "onlyfans", "xhamster", "redtube",
-        "youporn", "brazzers", "chaturbate", "livejasmin", "cam4"
+        "porn", "pornhub", "xxx", "hentai", "nsfw", "nude",
+        "erotic", "fetish", "masturbate", "masturbation", "boobs",
+        "incest", "onlyfans", "xhamster", "redtube", "youporn",
+        "brazzers", "chaturbate", "livejasmin", "xvideos", "xnxx",
+        "sex video", "sex tape", "strip club"
     )
 }

@@ -171,6 +171,32 @@ class ContentMatchingEngineTest {
     }
 
     @Test
+    fun testAmbiguousWordsAndBenignDomainsAreNotFalselyBlocked() {
+        val benignUrls = listOf(
+            "https://stripe.com/docs",
+            "https://www.sussex.ac.uk/",
+            "https://unisex.com/",
+            "https://example.com/form?sex=male",
+            "https://www.google.com/search?q=python+strip+whitespace&safe=active",
+            "https://www.google.com/search?q=logitech+webcam&safe=active"
+        )
+        for (url in benignUrls) {
+            val result = ContentMatchingEngine.evaluateContent(url, "com.android.chrome")
+            assertFalse("Benign URL must not be falsely blocked: $url", result.shouldBlock)
+        }
+
+        val blockedUrls = listOf(
+            "https://www.google.com/search?q=brazzers+videos&safe=active",
+            "https://www.google.com/search?q=sex+video&safe=active",
+            "https://brazzers-mirror.xyz/"
+        )
+        for (url in blockedUrls) {
+            val result = ContentMatchingEngine.evaluateContent(url, "com.android.chrome")
+            assertTrue("Explicit search/mirror URL must be blocked: $url", result.shouldBlock)
+        }
+    }
+
+    @Test
     fun testAntiEvasionSpacingWhenWhiteSpaceDisallowed() {
         ContentMatchingEngine.overrideWhiteSpaceAllow = false
 

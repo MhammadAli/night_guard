@@ -61,10 +61,18 @@ object ContentMatchingEngine {
         }
 
         val boundaryRegexes = mutableListOf<Regex>()
-        val sanitizedRegexes = mutableListOf<Regex>()
         cleanKeywords.chunked(100).forEach { chunk ->
             val alternation = chunk.joinToString("|") { Regex.escape(it) }
             boundaryRegexes.add(Regex("\\b($alternation)\\b", RegexOption.IGNORE_CASE))
+        }
+
+        val sanitizedKeywords = cleanKeywords
+            .map { UrlNormalizerEngine.stripNonAlphanumeric(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val sanitizedRegexes = mutableListOf<Regex>()
+        sanitizedKeywords.chunked(100).forEach { chunk ->
+            val alternation = chunk.joinToString("|") { Regex.escape(it) }
             sanitizedRegexes.add(Regex("($alternation)", RegexOption.IGNORE_CASE))
         }
         return CompiledKeywordPatterns(boundaryRegexes, sanitizedRegexes)
@@ -279,7 +287,7 @@ object ContentMatchingEngine {
         }
 
         for (candidate in candidateDomains) {
-            findKeywordMatch(candidate, patterns.sanitized)?.let { return it }
+            findKeywordMatch(candidate, patterns.wordBoundary)?.let { return it }
         }
 
         return null
