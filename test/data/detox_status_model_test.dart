@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_guard2/data/models/detox_status_model.dart';
+import 'package:night_guard2/domain/entities/content_category.dart';
 import 'package:night_guard2/domain/entities/day_time.dart';
 import 'package:night_guard2/domain/entities/detox_permission.dart';
 
@@ -26,9 +27,14 @@ void main() {
       expect(entity.isGranted(DetoxPermission.exactAlarm), isTrue);
       expect(entity.grantedPermissionsCount, 1);
       expect(entity.missingPermissionsCount, 4);
+      expect(entity.enabledCategories, {
+        ContentCategory.adult,
+        ContentCategory.drugs,
+        ContentCategory.gambling,
+      });
     });
 
-    test('maps configured schedule and granted permissions accurately', () {
+    test('maps configured schedule, permissions, and category switches accurately', () {
       final model = DetoxStatusModel.fromMap({
         'startHour': 21,
         'startMinute': 30,
@@ -41,6 +47,9 @@ void main() {
         'hasUsageStatsPermission': true,
         'isIgnoringBatteryOptimizations': true,
         'hasAccessibilityPermission': true,
+        'isAdultBlockingEnabled': true,
+        'isDrugsBlockingEnabled': false,
+        'isGamblingBlockingEnabled': true,
       });
 
       final entity = model.toEntity();
@@ -50,6 +59,9 @@ void main() {
       expect(entity.schedule.endTime, const DayTime(hour: 6, minute: 0));
       expect(entity.allPermissionsGranted, isTrue);
       expect(entity.grantedPermissionsCount, DetoxPermission.values.length);
+      expect(entity.isCategoryEnabled(ContentCategory.adult), isTrue);
+      expect(entity.isCategoryEnabled(ContentCategory.drugs), isFalse);
+      expect(entity.isCategoryEnabled(ContentCategory.gambling), isTrue);
     });
   });
 }

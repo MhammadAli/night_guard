@@ -22,6 +22,9 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_DATING_BLOCKING = "dating_blocking_enabled"
         private const val KEY_GAMING_BLOCKING = "gaming_blocking_enabled"
         private const val KEY_AI_BLOCKING = "ai_blocking_enabled"
+        private const val KEY_ADULT_BLOCKING = "adult_blocking_enabled"
+        private const val KEY_DRUGS_BLOCKING = "drugs_blocking_enabled"
+        private const val KEY_GAMBLING_BLOCKING = "gambling_blocking_enabled"
         private const val KEY_WHITE_SPACE_ALLOW = "white_space_allow"
         private const val KEY_USER_WHITELIST = "user_website_whitelist"
         private const val KEY_USER_WHITELIST_NO_EXT = "user_whitelist_no_ext"
@@ -69,6 +72,18 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
     override var isAiAppBlockingEnabled: Boolean
         get() = prefs.getBoolean(KEY_AI_BLOCKING, false)
         set(value) = prefs.edit().putBoolean(KEY_AI_BLOCKING, value).apply()
+
+    override var isAdultBlockingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ADULT_BLOCKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADULT_BLOCKING, value).apply()
+
+    override var isDrugsBlockingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DRUGS_BLOCKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_DRUGS_BLOCKING, value).apply()
+
+    override var isGamblingBlockingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GAMBLING_BLOCKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_GAMBLING_BLOCKING, value).apply()
 
     override var isWhiteSpaceAllow: Boolean
         get() = prefs.getBoolean(KEY_WHITE_SPACE_ALLOW, true)

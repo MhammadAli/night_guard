@@ -1,14 +1,14 @@
 package com.nightguard.detox
 
 import com.nightguard.detox.domain.engine.ContentMatchingEngine
-import com.nightguard.detox.domain.engine.NormalizedDomainFastMatcher
+import com.nightguard.detox.domain.model.BlockCategory
+import com.nightguard.detox.domain.repository.BlockedDomainRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 
 class ContentMatchingEngineTest {
 
@@ -193,31 +193,55 @@ class ContentMatchingEngineTest {
     }
 
     // ========================================================================
-    // MILLION DOMAIN FAST MATCHER INTEGRATION TEST
+    // CATEGORY BITMASK SQLITE REPOSITORY TESTS
     // ========================================================================
 
     @Test
-    fun testMillionDomainFastMatcherIntegration() {
-        val testFile = File("F:\\test\\normalized_domains.txt")
-        if (!testFile.exists()) return
-
-        if (!NormalizedDomainFastMatcher.isReady()) {
-            NormalizedDomainFastMatcher.loadFromFile(testFile)
+    fun testCategoryBitmaskMatchingRespectsIndividualCategoryToggles() {
+        val domainMap = mapOf(
+            "adultexamplecom" to BlockCategory.ADULT.bitFlag,
+            "medstoreexamplecom" to BlockCategory.DRUGS.bitFlag,
+            "0betcom" to BlockCategory.GAMBLING.bitFlag
+        )
+        ContentMatchingEngine.blockedDomainRepository = object : BlockedDomainRepository {
+            override fun findMatchingCategoryMask(
+                candidateStrippedDomains: List<String>,
+                activeCategoryMask: Long
+            ): Long {
+                for (candidate in candidateStrippedDomains) {
+                    val mask = domainMap[candidate] ?: continue
+                    if ((mask and activeCategoryMask) != 0L) {
+                        return mask
+                    }
+                }
+                return 0L
+            }
         }
 
-        // Test positive lookup from million domain file
-        val blockedUrl = "https://www.pornhub.com/video/123"
-        val result = ContentMatchingEngine.evaluateContent(blockedUrl, "com.android.chrome")
-        assertTrue("Million domain list match must block", result.shouldBlock)
+        // All enabled: all 3 block with their respective category codes
+        val adultRes = ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome")
+        assertTrue(adultRes.shouldBlock)
+        assertEquals("ADULT", adultRes.category)
 
-        // Test hitprn.com (specifically tested by user)
-        val hitprnResult = ContentMatchingEngine.evaluateContent("https://hitprn.com/video", "com.android.chrome")
-        assertTrue("hitprn.com must be blocked by the million domain list", hitprnResult.shouldBlock)
+        val drugsRes = ContentMatchingEngine.evaluateContent("https://medstore-example.com", "com.android.chrome")
+        assertTrue(drugsRes.shouldBlock)
+        assertEquals("DRUGS", drugsRes.category)
 
-        // Clean domain not in list
-        val cleanUrl = "https://flutter.dev/docs"
-        val cleanResult = ContentMatchingEngine.evaluateContent(cleanUrl, "com.android.chrome")
-        assertFalse("Clean URL must be allowed", cleanResult.shouldBlock)
+        val gamblingRes = ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome")
+        assertTrue(gamblingRes.shouldBlock)
+        assertEquals("GAMBLING", gamblingRes.category)
+
+        // Disable Drugs only: drugs domain allowed, adult & gambling remain blocked
+        ContentMatchingEngine.overrideDrugsBlocking = false
+        assertFalse(ContentMatchingEngine.evaluateContent("https://medstore-example.com", "com.android.chrome").shouldBlock)
+        assertTrue(ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome").shouldBlock)
+        assertTrue(ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome").shouldBlock)
+
+        // Disable Adult only: adult domain & built-in adult keywords are disabled
+        ContentMatchingEngine.overrideAdultBlocking = false
+        assertFalse(ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome").shouldBlock)
+        assertFalse(ContentMatchingEngine.evaluateContent("https://random-forum.org/porn", "com.android.chrome").shouldBlock)
+        assertTrue(ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome").shouldBlock)
     }
 
     // ========================================================================

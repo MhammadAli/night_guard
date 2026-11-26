@@ -1,0 +1,49 @@
+package com.nightguard.detox.domain.model
+
+import java.util.Locale
+
+enum class BlockCategory(
+    val bitFlag: Long,
+    val categoryCode: String,
+    val blockTitle: String,
+    val blockMessageFormat: String
+) {
+    ADULT(
+        bitFlag = 1L shl 0,
+        categoryCode = "ADULT",
+        blockTitle = "Adult Content Blocked",
+        blockMessageFormat = "Access to adult content (%s) is restricted by Night Guard."
+    ),
+    DRUGS(
+        bitFlag = 1L shl 1,
+        categoryCode = "DRUGS",
+        blockTitle = "Drugs Site Blocked",
+        blockMessageFormat = "Access to drugs-related content (%s) is restricted by Night Guard."
+    ),
+    GAMBLING(
+        bitFlag = 1L shl 2,
+        categoryCode = "GAMBLING",
+        blockTitle = "Gambling Site Blocked",
+        blockMessageFormat = "Access to gambling websites (%s) is restricted by Night Guard."
+    );
+
+    fun formatMessage(domain: String): String =
+        String.format(Locale.US, blockMessageFormat, domain)
+
+    companion object {
+        fun firstMatching(mask: Long): BlockCategory? =
+            entries.firstOrNull { (mask and it.bitFlag) != 0L }
+
+        fun buildMask(
+            adultEnabled: Boolean,
+            drugsEnabled: Boolean,
+            gamblingEnabled: Boolean
+        ): Long {
+            var mask = 0L
+            if (adultEnabled) mask = mask or ADULT.bitFlag
+            if (drugsEnabled) mask = mask or DRUGS.bitFlag
+            if (gamblingEnabled) mask = mask or GAMBLING.bitFlag
+            return mask
+        }
+    }
+}

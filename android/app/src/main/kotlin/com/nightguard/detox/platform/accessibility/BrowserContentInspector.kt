@@ -194,7 +194,10 @@ class BrowserContentInspector(
         packageName: String
     ): Boolean {
         return try {
-            if (!settings.isNoVpnSafeSearchOn || SafeSearchEngine.isUrlIsSafeUrl(rawUrlOrQuery)) {
+            if (!settings.isNoVpnSafeSearchOn ||
+                !settings.isAdultBlockingEnabled ||
+                SafeSearchEngine.isUrlIsSafeUrl(rawUrlOrQuery)
+            ) {
                 return false
             }
 

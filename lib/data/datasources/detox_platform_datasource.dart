@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../domain/entities/content_category.dart';
 import '../../domain/entities/detox_permission.dart';
 
 /// Platform abstraction for communicating with native Android detox services.
@@ -17,6 +18,11 @@ abstract interface class DetoxPlatformDataSource {
   Future<bool> cancelDetox();
 
   Future<void> requestPermission(DetoxPermission permission);
+
+  Future<bool> setCategoryBlocking({
+    required ContentCategory category,
+    required bool enabled,
+  });
 }
 
 /// MethodChannel / EventChannel implementation of [DetoxPlatformDataSource].
@@ -81,5 +87,17 @@ class MethodChannelDetoxDataSource implements DetoxPlatformDataSource {
       DetoxPermission.batteryOptimization => 'requestIgnoreBatteryOptimizations',
     };
     return _methodChannel.invokeMethod<void>(method);
+  }
+
+  @override
+  Future<bool> setCategoryBlocking({
+    required ContentCategory category,
+    required bool enabled,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'setCategoryBlocking',
+      {'category': category.name, 'enabled': enabled},
+    );
+    return result ?? false;
   }
 }

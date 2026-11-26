@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../../domain/entities/content_category.dart';
 import '../../domain/entities/day_time.dart';
 import '../../domain/entities/detox_permission.dart';
 import '../../domain/entities/detox_status.dart';
@@ -84,6 +85,26 @@ class DetoxRepositoryImpl implements DetoxRepository {
       await _dataSource.requestPermission(permission);
     } on PlatformException catch (e) {
       throw DetoxException(e.message ?? 'Failed to open permission settings.');
+    }
+  }
+
+  @override
+  Future<void> setCategoryEnabled({
+    required ContentCategory category,
+    required bool enabled,
+  }) async {
+    try {
+      final updated = await _dataSource.setCategoryBlocking(
+        category: category,
+        enabled: enabled,
+      );
+      if (!updated) {
+        throw const DetoxException('Failed to update content filter.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to update content filter.');
     }
   }
 }

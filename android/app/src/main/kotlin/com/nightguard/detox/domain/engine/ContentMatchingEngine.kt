@@ -1,10 +1,11 @@
 package com.nightguard.detox.domain.engine
 
+import com.nightguard.detox.domain.model.BlockCategory
 import com.nightguard.detox.domain.model.ContentMatchResult
+import com.nightguard.detox.domain.repository.BlockedDomainRepository
 import com.nightguard.detox.domain.repository.DetoxSettingsRepository
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 4-Layer Content & Domain Matching Engine.
@@ -12,13 +13,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object ContentMatchingEngine {
 
-    @Volatile
-    private var precompiledWordBoundaryPatterns: List<Regex> = emptyList()
+    private data class CompiledKeywordPatterns(
+        val wordBoundary: List<Regex>,
+        val sanitized: List<Regex>
+    )
+
+    private val defaultAdultPatterns: CompiledKeywordPatterns =
+        compilePatterns(DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS)
 
     @Volatile
-    private var precompiledSanitizedPatterns: List<Regex> = emptyList()
+    private var customKeywordPatterns: CompiledKeywordPatterns = CompiledKeywordPatterns(emptyList(), emptyList())
 
-    private val isInitialized = AtomicBoolean(false)
+    @Volatile
+    var blockedDomainRepository: BlockedDomainRepository? = null
 
     val customSafeDomains = CopyOnWriteArraySet<String>()
     val customUserWhitelist = CopyOnWriteArraySet<String>()
@@ -30,6 +37,9 @@ object ContentMatchingEngine {
     @Volatile var overrideDatingBlocking: Boolean? = null
     @Volatile var overrideGamingBlocking: Boolean? = null
     @Volatile var overrideAiBlocking: Boolean? = null
+    @Volatile var overrideAdultBlocking: Boolean? = null
+    @Volatile var overrideDrugsBlocking: Boolean? = null
+    @Volatile var overrideGamblingBlocking: Boolean? = null
     @Volatile var overrideWhiteSpaceAllow: Boolean? = null
 
     init {
@@ -37,13 +47,18 @@ object ContentMatchingEngine {
     }
 
     fun recompileKeywords() {
-        val merged = LinkedHashSet<String>()
-        merged.addAll(DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS)
-        merged.addAll(customUserBlockedKeywords)
+        customKeywordPatterns = compilePatterns(customUserBlockedKeywords)
+    }
 
-        val cleanKeywords = merged
+    private fun compilePatterns(keywords: Collection<String>): CompiledKeywordPatterns {
+        val cleanKeywords = keywords
             .map { it.trim().lowercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }
+            .distinct()
+
+        if (cleanKeywords.isEmpty()) {
+            return CompiledKeywordPatterns(emptyList(), emptyList())
+        }
 
         val boundaryRegexes = mutableListOf<Regex>()
         val sanitizedRegexes = mutableListOf<Regex>()
@@ -52,9 +67,7 @@ object ContentMatchingEngine {
             boundaryRegexes.add(Regex("\\b($alternation)\\b", RegexOption.IGNORE_CASE))
             sanitizedRegexes.add(Regex("($alternation)", RegexOption.IGNORE_CASE))
         }
-        precompiledWordBoundaryPatterns = boundaryRegexes
-        precompiledSanitizedPatterns = sanitizedRegexes
-        isInitialized.set(true)
+        return CompiledKeywordPatterns(boundaryRegexes, sanitizedRegexes)
     }
 
     private fun isDomainWhitelisted(domain: String, settings: DetoxSettingsRepository?): Boolean {
@@ -88,6 +101,7 @@ object ContentMatchingEngine {
         isDatingEnabled: Boolean,
         isGamingEnabled: Boolean,
         isAiEnabled: Boolean,
+        activeCategoryMask: Long,
         userBlockedList: Set<String>
     ): ContentMatchResult? {
         if (isShoppingEnabled && matchesAnyInList(domain, DomainBlocklistCatalog.SHOPPING_DOMAINS)) {
@@ -140,14 +154,22 @@ object ContentMatchingEngine {
             )
         }
 
-        if (NormalizedDomainFastMatcher.isReady() && NormalizedDomainFastMatcher.isBlocked(domain)) {
-            return ContentMatchResult(
-                shouldBlock = true,
-                title = "Website Restricted",
-                message = "Access to this website ($domain) is restricted by Night Guard.",
-                category = "RESTRICTED_DOMAIN",
-                matchedTerm = domain
-            )
+        val repo = blockedDomainRepository
+        if (repo != null && activeCategoryMask != 0L) {
+            val candidates = UrlNormalizerEngine.extractCandidateStrippedHierarchy(domain)
+            if (candidates.isNotEmpty()) {
+                val matchedMask = repo.findMatchingCategoryMask(candidates, activeCategoryMask)
+                val matchedCategory = BlockCategory.firstMatching(matchedMask and activeCategoryMask)
+                if (matchedCategory != null) {
+                    return ContentMatchResult(
+                        shouldBlock = true,
+                        title = matchedCategory.blockTitle,
+                        message = matchedCategory.formatMessage(domain),
+                        category = matchedCategory.categoryCode,
+                        matchedTerm = domain
+                    )
+                }
+            }
         }
 
         return null
@@ -169,7 +191,16 @@ object ContentMatchingEngine {
         val isDatingEnabled = overrideDatingBlocking ?: (settings?.isDatingBlockingEnabled ?: false)
         val isGamingEnabled = overrideGamingBlocking ?: (settings?.isGamingBlockingEnabled ?: false)
         val isAiEnabled = overrideAiBlocking ?: (settings?.isAiAppBlockingEnabled ?: false)
+        val isAdultEnabled = overrideAdultBlocking ?: (settings?.isAdultBlockingEnabled ?: true)
+        val isDrugsEnabled = overrideDrugsBlocking ?: (settings?.isDrugsBlockingEnabled ?: true)
+        val isGamblingEnabled = overrideGamblingBlocking ?: (settings?.isGamblingBlockingEnabled ?: true)
         val isWhiteSpaceAllow = overrideWhiteSpaceAllow ?: (settings?.isWhiteSpaceAllow ?: true)
+
+        val activeCategoryMask = BlockCategory.buildMask(
+            adultEnabled = isAdultEnabled,
+            drugsEnabled = isDrugsEnabled,
+            gamblingEnabled = isGamblingEnabled
+        )
 
         val isSearchWithPayload = normalizedDomain != null &&
             UrlNormalizerEngine.isSearchEngineHost(normalizedDomain) &&
@@ -184,7 +215,7 @@ object ContentMatchingEngine {
             }
         }
 
-        // Layer 2: Category & million-domain blocklist matching
+        // Layer 2: Category & SQLite domain blocklist matching
         val candidateDomains = LinkedHashSet<String>()
         if (normalizedDomain != null && !UrlNormalizerEngine.isSearchEngineHost(normalizedDomain)) {
             candidateDomains.add(normalizedDomain)
@@ -203,23 +234,55 @@ object ContentMatchingEngine {
                 isDatingEnabled = isDatingEnabled,
                 isGamingEnabled = isGamingEnabled,
                 isAiEnabled = isAiEnabled,
+                activeCategoryMask = activeCategoryMask,
                 userBlockedList = userBlockedList
             )?.let { return it }
         }
 
         // Layer 3: Regex & keyword token engine
         val sanitizedText = sanitizeTextForMatching(decodedText, isWhiteSpaceAllow)
-        findKeywordMatch(decodedText, precompiledWordBoundaryPatterns)?.let { return it }
-
-        if (!isWhiteSpaceAllow) {
-            findKeywordMatch(sanitizedText, precompiledSanitizedPatterns)?.let { return it }
+        if (isAdultEnabled) {
+            matchAgainstPatternSet(
+                patterns = defaultAdultPatterns,
+                decodedText = decodedText,
+                sanitizedText = sanitizedText,
+                candidateDomains = candidateDomains,
+                isWhiteSpaceAllow = isWhiteSpaceAllow
+            )?.let { return it }
         }
 
-        for (candidate in candidateDomains) {
-            findKeywordMatch(candidate, precompiledSanitizedPatterns)?.let { return it }
+        val customPatterns = customKeywordPatterns
+        if (customPatterns.wordBoundary.isNotEmpty()) {
+            matchAgainstPatternSet(
+                patterns = customPatterns,
+                decodedText = decodedText,
+                sanitizedText = sanitizedText,
+                candidateDomains = candidateDomains,
+                isWhiteSpaceAllow = isWhiteSpaceAllow
+            )?.let { return it }
         }
 
         return ContentMatchResult(shouldBlock = false)
+    }
+
+    private fun matchAgainstPatternSet(
+        patterns: CompiledKeywordPatterns,
+        decodedText: String,
+        sanitizedText: String,
+        candidateDomains: Set<String>,
+        isWhiteSpaceAllow: Boolean
+    ): ContentMatchResult? {
+        findKeywordMatch(decodedText, patterns.wordBoundary)?.let { return it }
+
+        if (!isWhiteSpaceAllow) {
+            findKeywordMatch(sanitizedText, patterns.sanitized)?.let { return it }
+        }
+
+        for (candidate in candidateDomains) {
+            findKeywordMatch(candidate, patterns.sanitized)?.let { return it }
+        }
+
+        return null
     }
 
     private fun findKeywordMatch(text: String, patterns: List<Regex>): ContentMatchResult? {
@@ -255,6 +318,7 @@ object ContentMatchingEngine {
     }
 
     fun resetOverrides() {
+        blockedDomainRepository = null
         customSafeDomains.clear()
         customUserWhitelist.clear()
         customUserWhitelistWithoutExtension.clear()
@@ -264,6 +328,9 @@ object ContentMatchingEngine {
         overrideDatingBlocking = null
         overrideGamingBlocking = null
         overrideAiBlocking = null
+        overrideAdultBlocking = null
+        overrideDrugsBlocking = null
+        overrideGamblingBlocking = null
         overrideWhiteSpaceAllow = null
         recompileKeywords()
     }

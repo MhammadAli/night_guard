@@ -39,10 +39,11 @@
 - Displays a full-screen, back-button-resistant native lock overlay (`DetoxOverlayService`) with a live countdown timer until the end of the session.
 
 ### 2. Multi-Layer Website & Search Content Filtering
-- **Million-Domain O(1) Fast Matcher:** Loads `normalized_domains.txt` into an in-memory `HashSet` (`NormalizedDomainFastMatcher`) on a background `Dispatchers.IO` coroutine for sub-millisecond domain lookups.
+- **Pre-Built Read-Only SQLite Domain Engine (`BlockedDomainsDatabase`):** Queries a `WITHOUT ROWID` SQLite database (`blocked_domains.db`, 1.23M+ unique domains across **Adult**, **Drugs**, and **Gambling** category bitmasks) with a 1 MB page cache cap and a 64-entry LRU cache — cutting background RAM overhead by ~99% compared to an in-memory `HashSet`.
+- **Per-Category UI Switches (`ContentFiltersCard`):** Toggle **Adult Sites**, **Drugs Sites**, and **Gambling Sites** independently on the Home dashboard (automatically locked during active detox sessions).
 - **4-Layer Content Matching Engine (`ContentMatchingEngine`):**
   1. **Whitelist Verification:** Built-in safe domains and user custom whitelists.
-  2. **Category & Blocklist Matching:** Supports custom blocklists, category filters, and the preloaded domain dataset.
+  2. **Category & Blocklist Matching:** Supports custom blocklists, category filters, and batched `SELECT ... LIMIT 1` subdomain hierarchy queries against `blocked_domains.db`.
   3. **Batched Keyword & Anti-Evasion Regex:** Word-boundary and spacing-evasion detection.
   4. **Instant Enforcement:** Fires `GLOBAL_ACTION_BACK` and launches the warning overlay on `Dispatchers.Main`.
 - **Browser & Search Engine Coverage (`BrowserViewIdResolver` & `UrlNormalizerEngine`):**
@@ -77,10 +78,11 @@ lib/
 │       └── surface_card.dart                      # Reusable bordered surface container
 ├── domain/
 │   ├── entities/
+│   │   ├── content_category.dart                  # Toggleable Adult, Drugs & Gambling category enum
 │   │   ├── day_time.dart                          # Pure Dart time-of-day value object
 │   │   ├── detox_permission.dart                  # Android protection permission enum
 │   │   ├── detox_schedule.dart                    # Schedule window entity & validation/duration logic
-│   │   └── detox_status.dart                      # Aggregate schedule + permissions status entity
+│   │   └── detox_status.dart                      # Aggregate schedule, permissions & category state
 │   ├── exceptions/
 │   │   └── detox_exception.dart                   # Domain exception type
 │   ├── repositories/
@@ -90,6 +92,7 @@ lib/
 │       ├── get_detox_status.dart                  # Fetch current detox status use case
 │       ├── request_detox_permission.dart          # Request system permission use case
 │       ├── save_detox_schedule.dart               # Validate and save schedule use case
+│       ├── toggle_content_category.dart           # Toggle content category filter use case
 │       └── watch_detox_events.dart                # Stream native session lifecycle events
 ├── data/
 │   ├── datasources/
@@ -103,18 +106,19 @@ lib/
     │   ├── detox_cubit.dart                       # State management coordinating domain use cases
     │   └── detox_state.dart                       # Immutable UI state
     ├── models/
+    │   ├── content_category_ui_model.dart         # Category titles, descriptions, icons & colors
     │   └── permission_ui_model.dart               # Permission titles, descriptions & icons
     └── screens/
         ├── home/
         │   ├── home_screen.dart                   # Dashboard without redundant Flutter lockdown overlay
-        │   └── widgets/                           # Status header, setup banner, schedule & permission widgets
+        │   └── widgets/                           # Status header, setup banner, category & schedule cards
         └── schedule/
             ├── schedule_screen.dart               # Daily Detox Window start/end selector
             └── widgets/
                 └── time_selector_card.dart        # Tappable start/end time selector card
 
 android/app/src/main/kotlin/com/nightguard/detox/
-├── MainActivity.kt                                # Thin FlutterActivity host & blocklist preload
+├── MainActivity.kt                                # Thin FlutterActivity host & SQLite DB initialization
 ├── DetoxAccessibilityService.kt                   # Thin AccessibilityService delegating tamper & content checks
 ├── DetoxOverlayService.kt                         # Thin foreground overlay WindowManager service
 ├── DetoxWatcherService.kt                         # UsageStats watchdog fallback service
@@ -122,21 +126,22 @@ android/app/src/main/kotlin/com/nightguard/detox/
 ├── BootReceiver.kt                                # Reboot & package-replace restoration receiver
 ├── domain/
 │   ├── model/
+│   │   ├── BlockCategory.kt                       # Category bitmask enum & warning metadata
 │   │   ├── DetoxScheduleConfig.kt                 # Schedule window math & countdown formatting
 │   │   └── ContentMatchResult.kt                  # Content evaluation result model
 │   ├── repository/
+│   │   ├── BlockedDomainRepository.kt             # SQLite blocklist lookup contract
 │   │   └── DetoxSettingsRepository.kt             # Settings persistence contract
 │   └── engine/
 │       ├── ContentMatchingEngine.kt               # 4-layer domain & keyword evaluation engine
 │       ├── DomainBlocklistCatalog.kt              # Built-in safe domains & category catalogs
-│       ├── NormalizedDomainFastMatcher.kt         # In-memory blocklist O(1) matcher
 │       ├── SafeSearchDebounceManager.kt           # Anti-loop SafeSearch redirect debouncer
 │       ├── SafeSearchEngine.kt                    # Search engine URL parser & SafeSearch rewriter
-│       └── UrlNormalizerEngine.kt                 # URL decoding, domain extraction & embedded-URL parser
+│       └── UrlNormalizerEngine.kt                 # URL decoding, domain extraction & subdomain hierarchy
 ├── data/
-│   ├── assets/
-│   │   └── DomainBlocklistAssetLoader.kt          # APK asset blocklist preloader
-│   ├── database/                                  # SQLite fallback store for dynamic browser View IDs
+│   ├── database/
+│   │   ├── BlockedDomainsDatabase.kt              # Read-only WITHOUT ROWID SQLite repo + 64-entry LRU cache
+│   │   └── AppWithUrlViewId*.kt                   # SQLite fallback store for dynamic browser View IDs
 │   └── preferences/
 │       └── DetoxPreferences.kt                    # SharedPreferences DetoxSettingsRepository impl
 └── platform/

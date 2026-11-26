@@ -5,6 +5,7 @@ import '../../../core/widgets/info_banner.dart';
 import '../../cubit/detox_cubit.dart';
 import '../../cubit/detox_state.dart';
 import '../schedule/schedule_screen.dart';
+import 'widgets/content_filters_card.dart';
 import 'widgets/detox_status_header.dart';
 import 'widgets/empty_schedule_card.dart';
 import 'widgets/permissions_bottom_sheet.dart';
@@ -113,6 +114,14 @@ class HomeScreen extends StatelessWidget {
                                     onConfigure: () =>
                                         _openScheduleScreen(context),
                                   ),
+                                const SizedBox(height: 20),
+                                ContentFiltersCard(
+                                  enabledCategories: status.enabledCategories,
+                                  isLocked: schedule.isActive,
+                                  onToggle: (category, enabled) => context
+                                      .read<DetoxCubit>()
+                                      .toggleCategory(category, enabled),
+                                ),
                                 const SizedBox(height: 16),
                               ],
                             ),

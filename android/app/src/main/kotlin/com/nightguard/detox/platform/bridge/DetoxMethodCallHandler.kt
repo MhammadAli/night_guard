@@ -54,7 +54,10 @@ class DetoxMethodCallHandler(
                     "hasUsageStatsPermission" to permissionManager.hasUsageStatsPermission(),
                     "isIgnoringBatteryOptimizations" to permissionManager.isIgnoringBatteryOptimizations(),
                     "hasAccessibilityPermission" to permissionManager.isAccessibilityServiceEnabled(),
-                    "isNoVpnSafeSearchOn" to prefs.isNoVpnSafeSearchOn
+                    "isNoVpnSafeSearchOn" to prefs.isNoVpnSafeSearchOn,
+                    "isAdultBlockingEnabled" to prefs.isAdultBlockingEnabled,
+                    "isDrugsBlockingEnabled" to prefs.isDrugsBlockingEnabled,
+                    "isGamblingBlockingEnabled" to prefs.isGamblingBlockingEnabled
                 )
                 result.success(state)
             }
@@ -62,6 +65,31 @@ class DetoxMethodCallHandler(
             "setNoVpnSafeSearch" -> {
                 prefs.isNoVpnSafeSearchOn = call.argument<Boolean>("enabled") ?: true
                 result.success(true)
+            }
+
+            "setCategoryBlocking" -> {
+                reconcileStaleActiveState()
+                if (prefs.isScheduled && prefs.isActive) {
+                    result.success(false)
+                    return
+                }
+                val category = call.argument<String>("category")
+                val enabled = call.argument<Boolean>("enabled") ?: true
+                when (category) {
+                    "adult" -> {
+                        prefs.isAdultBlockingEnabled = enabled
+                        result.success(true)
+                    }
+                    "drugs" -> {
+                        prefs.isDrugsBlockingEnabled = enabled
+                        result.success(true)
+                    }
+                    "gambling" -> {
+                        prefs.isGamblingBlockingEnabled = enabled
+                        result.success(true)
+                    }
+                    else -> result.success(false)
+                }
             }
 
             "requestExactAlarmPermission" -> {

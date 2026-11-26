@@ -4,9 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
-import com.nightguard.detox.data.assets.DomainBlocklistAssetLoader
+import com.nightguard.detox.data.database.BlockedDomainsDatabase
 import com.nightguard.detox.data.preferences.DetoxPreferences
-import com.nightguard.detox.domain.engine.NormalizedDomainFastMatcher
+import com.nightguard.detox.domain.engine.ContentMatchingEngine
 import com.nightguard.detox.domain.model.ContentMatchResult
 import com.nightguard.detox.platform.accessibility.AntiTamperGuard
 import com.nightguard.detox.platform.accessibility.BrowserContentInspector
@@ -38,6 +38,10 @@ class DetoxAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+
+        val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
+        ContentMatchingEngine.blockedDomainRepository = blockedDb
+
         browserContentInspector = BrowserContentInspector(
             context = applicationContext,
             settings = DetoxPreferences(applicationContext),
@@ -48,8 +52,8 @@ class DetoxAccessibilityService : AccessibilityService() {
         Log.d(TAG, "DetoxAccessibilityService connected")
 
         serviceScope.launch(Dispatchers.IO) {
-            val (success, timeMs) = DomainBlocklistAssetLoader.ensureLoaded(applicationContext)
-            Log.d(TAG, "Blocklist ready=$success count=${NormalizedDomainFastMatcher.count()} in ${timeMs}ms")
+            val ready = blockedDb.ensureInitialized() != null
+            Log.d(TAG, "SQLite blocklist ready=$ready")
         }
     }
 

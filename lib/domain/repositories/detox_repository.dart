@@ -1,3 +1,4 @@
+import '../entities/content_category.dart';
 import '../entities/day_time.dart';
 import '../entities/detox_permission.dart';
 import '../entities/detox_status.dart';
@@ -19,4 +20,9 @@ abstract interface class DetoxRepository {
   Future<void> cancelSchedule();
 
   Future<void> requestPermission(DetoxPermission permission);
+
+  Future<void> setCategoryEnabled({
+    required ContentCategory category,
+    required bool enabled,
+  });
 }

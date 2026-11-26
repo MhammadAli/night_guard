@@ -89,6 +89,28 @@ object UrlNormalizerEngine {
         return stripped.ifEmpty { null }
     }
 
+    fun extractCandidateStrippedHierarchy(rawUrlOrDomain: String?): List<String> {
+        val domain = normalizeWebsiteDomain(rawUrlOrDomain) ?: return emptyList()
+        val candidates = LinkedHashSet<String>()
+
+        val fullStripped = stripNonAlphanumeric(domain)
+        if (fullStripped.isNotEmpty()) {
+            candidates.add(fullStripped)
+        }
+
+        var sub = domain
+        while (sub.contains('.')) {
+            sub = sub.substringAfter('.')
+            if (!sub.contains('.')) break
+            val strippedSub = stripNonAlphanumeric(sub)
+            if (strippedSub.isNotEmpty()) {
+                candidates.add(strippedSub)
+            }
+        }
+
+        return candidates.toList()
+    }
+
     fun isValidWebUrl(candidate: String?): Boolean {
         if (candidate.isNullOrBlank() || candidate.contains(' ')) return false
         return WEB_URL_REGEX.matches(candidate.trim())

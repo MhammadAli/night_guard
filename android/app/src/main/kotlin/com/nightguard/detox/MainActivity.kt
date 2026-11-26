@@ -1,6 +1,7 @@
 package com.nightguard.detox
 
-import com.nightguard.detox.data.assets.DomainBlocklistAssetLoader
+import com.nightguard.detox.data.database.BlockedDomainsDatabase
+import com.nightguard.detox.domain.engine.ContentMatchingEngine
 import com.nightguard.detox.platform.bridge.DetoxEventStreamHandler
 import com.nightguard.detox.platform.bridge.DetoxMethodCallHandler
 import io.flutter.embedding.android.FlutterActivity
@@ -26,8 +27,10 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
+        ContentMatchingEngine.blockedDomainRepository = blockedDb
         CoroutineScope(Dispatchers.IO).launch {
-            DomainBlocklistAssetLoader.ensureLoaded(applicationContext)
+            blockedDb.ensureInitialized()
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)

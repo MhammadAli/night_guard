@@ -9,6 +9,7 @@ import 'domain/usecases/cancel_detox_schedule.dart';
 import 'domain/usecases/get_detox_status.dart';
 import 'domain/usecases/request_detox_permission.dart';
 import 'domain/usecases/save_detox_schedule.dart';
+import 'domain/usecases/toggle_content_category.dart';
 import 'domain/usecases/watch_detox_events.dart';
 import 'presentation/cubit/detox_cubit.dart';
 
@@ -33,6 +34,7 @@ void main() {
         saveDetoxSchedule: const SaveDetoxSchedule(repository),
         cancelDetoxSchedule: const CancelDetoxSchedule(repository),
         requestDetoxPermission: const RequestDetoxPermission(repository),
+        toggleContentCategory: const ToggleContentCategory(repository),
         watchDetoxEvents: const WatchDetoxEvents(repository),
       ),
       child: const NightGuardApp(),

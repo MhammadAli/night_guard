@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:night_guard2/domain/entities/content_category.dart';
 import 'package:night_guard2/domain/entities/day_time.dart';
 import 'package:night_guard2/domain/entities/detox_permission.dart';
 import 'package:night_guard2/domain/entities/detox_schedule.dart';
@@ -7,18 +8,19 @@ import 'package:night_guard2/domain/exceptions/detox_exception.dart';
 import 'package:night_guard2/domain/repositories/detox_repository.dart';
 import 'package:night_guard2/domain/usecases/cancel_detox_schedule.dart';
 import 'package:night_guard2/domain/usecases/save_detox_schedule.dart';
+import 'package:night_guard2/domain/usecases/toggle_content_category.dart';
 
 class _FakeDetoxRepository implements DetoxRepository {
   DetoxStatus status = const DetoxStatus.initial();
   bool saveCalled = false;
   bool cancelCalled = false;
+  bool categoryUpdateCalled = false;
 
   @override
   Future<void> cancelSchedule() async {
     cancelCalled = true;
-    status = DetoxStatus(
+    status = status.copyWith(
       schedule: status.schedule.copyWith(isScheduled: false, isActive: false),
-      grantedPermissions: status.grantedPermissions,
     );
   }
 
@@ -34,15 +36,29 @@ class _FakeDetoxRepository implements DetoxRepository {
     required DayTime endTime,
   }) async {
     saveCalled = true;
-    status = DetoxStatus(
+    status = status.copyWith(
       schedule: DetoxSchedule(
         startTime: startTime,
         endTime: endTime,
         isScheduled: true,
         isActive: false,
       ),
-      grantedPermissions: status.grantedPermissions,
     );
+  }
+
+  @override
+  Future<void> setCategoryEnabled({
+    required ContentCategory category,
+    required bool enabled,
+  }) async {
+    categoryUpdateCalled = true;
+    final updated = Set<ContentCategory>.from(status.enabledCategories);
+    if (enabled) {
+      updated.add(category);
+    } else {
+      updated.remove(category);
+    }
+    status = status.copyWith(enabledCategories: updated);
   }
 
   @override
@@ -87,7 +103,7 @@ void main() {
     });
   });
 
-  group('Schedule use cases', () {
+  group('Schedule & Category use cases', () {
     test('SaveDetoxSchedule rejects identical start and end times', () async {
       final repo = _FakeDetoxRepository();
       final useCase = SaveDetoxSchedule(repo);
@@ -152,6 +168,37 @@ void main() {
       final result = await useCase(isCurrentlyActive: false);
       expect(repo.cancelCalled, isTrue);
       expect(result.schedule.isScheduled, isFalse);
+    });
+
+    test('ToggleContentCategory rejects changes during active session', () async {
+      final repo = _FakeDetoxRepository();
+      final useCase = ToggleContentCategory(repo);
+
+      await expectLater(
+        () => useCase(
+          category: ContentCategory.drugs,
+          enabled: false,
+          isCurrentlyActive: true,
+        ),
+        throwsA(isA<DetoxException>()),
+      );
+      expect(repo.categoryUpdateCalled, isFalse);
+    });
+
+    test('ToggleContentCategory updates category state when inactive', () async {
+      final repo = _FakeDetoxRepository();
+      final useCase = ToggleContentCategory(repo);
+
+      final result = await useCase(
+        category: ContentCategory.drugs,
+        enabled: false,
+        isCurrentlyActive: false,
+      );
+
+      expect(repo.categoryUpdateCalled, isTrue);
+      expect(result.isCategoryEnabled(ContentCategory.drugs), isFalse);
+      expect(result.isCategoryEnabled(ContentCategory.adult), isTrue);
+      expect(result.isCategoryEnabled(ContentCategory.gambling), isTrue);
     });
   });
 }

@@ -13,6 +13,9 @@ interface DetoxSettingsRepository {
     var isDatingBlockingEnabled: Boolean
     var isGamingBlockingEnabled: Boolean
     var isAiAppBlockingEnabled: Boolean
+    var isAdultBlockingEnabled: Boolean
+    var isDrugsBlockingEnabled: Boolean
+    var isGamblingBlockingEnabled: Boolean
     var isWhiteSpaceAllow: Boolean
     var isNoVpnSafeSearchOn: Boolean
     var userWebsiteWhitelist: Set<String>
