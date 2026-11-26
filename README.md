@@ -62,18 +62,56 @@
 
 ```text
 lib/
-├── main.dart                     # Midnight Navy & Gold Material 3 dark theme & lifecycle observer
-├── detox_manager.dart              # MethodChannel & EventChannel bridge to native Android
-├── cubit/
-│   ├── detox_cubit.dart          # State management via flutter_bloc
-│   └── detox_state.dart          # Immutable UI & permission state
-├── screens/
-│   ├── home_screen.dart          # Dashboard, active countdown, and Protection Setup bottom sheet
-│   └── schedule_screen.dart      # Daily Detox Window start/end selector & duration preview
-├── theme/
-│   └── night_guard_theme.dart    # Shared NightGuardColors & NightGuardTheme tokens
-└── utils/
-    └── time_utils.dart           # Cross-midnight session & duration formatting helpers
+├── main.dart                                      # Composition root wiring data -> domain -> presentation
+├── app.dart                                       # Root MaterialApp & lifecycle resume observer
+├── core/
+│   ├── theme/
+│   │   ├── night_guard_colors.dart                # Midnight Navy & Gold color palette
+│   │   └── night_guard_theme.dart                 # Material 3 dark theme configuration
+│   ├── utils/
+│   │   └── time_formatter.dart                    # UI DayTime & duration formatting helpers
+│   └── widgets/
+│       ├── icon_badge.dart                        # Reusable tinted icon container
+│       ├── info_banner.dart                       # Reusable status, warning, and error banner
+│       ├── status_pill.dart                       # Reusable rounded status/duration pill
+│       └── surface_card.dart                      # Reusable bordered surface container
+├── domain/
+│   ├── entities/
+│   │   ├── day_time.dart                          # Pure Dart time-of-day value object
+│   │   ├── detox_permission.dart                  # Android protection permission enum
+│   │   ├── detox_schedule.dart                    # Schedule window entity & validation/duration logic
+│   │   └── detox_status.dart                      # Aggregate schedule + permissions status entity
+│   ├── exceptions/
+│   │   └── detox_exception.dart                   # Domain exception type
+│   ├── repositories/
+│   │   └── detox_repository.dart                  # Repository contract & DetoxSessionEvent
+│   └── usecases/
+│       ├── cancel_detox_schedule.dart             # Cancel schedule use case
+│       ├── get_detox_status.dart                  # Fetch current detox status use case
+│       ├── request_detox_permission.dart          # Request system permission use case
+│       ├── save_detox_schedule.dart               # Validate and save schedule use case
+│       └── watch_detox_events.dart                # Stream native session lifecycle events
+├── data/
+│   ├── datasources/
+│   │   └── detox_platform_datasource.dart         # MethodChannel & EventChannel platform bridge
+│   ├── models/
+│   │   └── detox_status_model.dart                # Native map <-> DetoxStatus mapper
+│   └── repositories/
+│       └── detox_repository_impl.dart             # DetoxRepository implementation
+└── presentation/
+    ├── cubit/
+    │   ├── detox_cubit.dart                       # State management coordinating domain use cases
+    │   └── detox_state.dart                       # Immutable UI state
+    ├── models/
+    │   └── permission_ui_model.dart               # Permission titles, descriptions & icons
+    └── screens/
+        ├── home/
+        │   ├── home_screen.dart                   # Dashboard without redundant Flutter lockdown overlay
+        │   └── widgets/                           # Status header, setup banner, schedule & permission widgets
+        └── schedule/
+            ├── schedule_screen.dart               # Daily Detox Window start/end selector
+            └── widgets/
+                └── time_selector_card.dart        # Tappable start/end time selector card
 
 android/app/src/main/kotlin/com/nightguard/detox/
 ├── MainActivity.kt               # MethodChannel/EventChannel host & permission state checks

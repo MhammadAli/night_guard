@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'cubit/detox_cubit.dart';
-import 'screens/home_screen.dart';
-import 'theme/night_guard_theme.dart';
+import 'app.dart';
+import 'core/theme/night_guard_colors.dart';
+import 'data/datasources/detox_platform_datasource.dart';
+import 'data/repositories/detox_repository_impl.dart';
+import 'domain/usecases/cancel_detox_schedule.dart';
+import 'domain/usecases/get_detox_status.dart';
+import 'domain/usecases/request_detox_permission.dart';
+import 'domain/usecases/save_detox_schedule.dart';
+import 'domain/usecases/watch_detox_events.dart';
+import 'presentation/cubit/detox_cubit.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,50 +23,19 @@ void main() {
     ),
   );
 
+  const dataSource = MethodChannelDetoxDataSource();
+  const repository = DetoxRepositoryImpl(dataSource);
+
   runApp(
     BlocProvider(
-      create: (context) => DetoxCubit(),
-      child: const MainApp(),
+      create: (_) => DetoxCubit(
+        getDetoxStatus: const GetDetoxStatus(repository),
+        saveDetoxSchedule: const SaveDetoxSchedule(repository),
+        cancelDetoxSchedule: const CancelDetoxSchedule(repository),
+        requestDetoxPermission: const RequestDetoxPermission(repository),
+        watchDetoxEvents: const WatchDetoxEvents(repository),
+      ),
+      child: const NightGuardApp(),
     ),
   );
-}
-
-class MainApp extends StatefulWidget {
-  const MainApp({super.key});
-
-  @override
-  State<MainApp> createState() => _MainAppState();
-}
-
-class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Refresh native state when returning to the app
-      // (e.g. after granting permissions in Android Settings)
-      context.read<DetoxCubit>().refresh();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Night Guard',
-      debugShowCheckedModeBanner: false,
-      theme: NightGuardTheme.darkTheme,
-      home: const HomeScreen(),
-    );
-  }
 }

@@ -1,0 +1,55 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:night_guard2/data/models/detox_status_model.dart';
+import 'package:night_guard2/domain/entities/day_time.dart';
+import 'package:night_guard2/domain/entities/detox_permission.dart';
+
+void main() {
+  group('DetoxStatusModel', () {
+    test('defaults unconfigured 00:00-00:00 schedule to 22:00-07:00', () {
+      final model = DetoxStatusModel.fromMap({
+        'startHour': 0,
+        'startMinute': 0,
+        'endHour': 0,
+        'endMinute': 0,
+        'isScheduled': false,
+        'isActive': false,
+        'canScheduleExact': true,
+        'hasOverlayPermission': false,
+        'hasUsageStatsPermission': false,
+        'isIgnoringBatteryOptimizations': false,
+        'hasAccessibilityPermission': false,
+      });
+
+      final entity = model.toEntity();
+      expect(entity.schedule.startTime, const DayTime(hour: 22, minute: 0));
+      expect(entity.schedule.endTime, const DayTime(hour: 7, minute: 0));
+      expect(entity.isGranted(DetoxPermission.exactAlarm), isTrue);
+      expect(entity.grantedPermissionsCount, 1);
+      expect(entity.missingPermissionsCount, 4);
+    });
+
+    test('maps configured schedule and granted permissions accurately', () {
+      final model = DetoxStatusModel.fromMap({
+        'startHour': 21,
+        'startMinute': 30,
+        'endHour': 6,
+        'endMinute': 0,
+        'isScheduled': true,
+        'isActive': true,
+        'canScheduleExact': true,
+        'hasOverlayPermission': true,
+        'hasUsageStatsPermission': true,
+        'isIgnoringBatteryOptimizations': true,
+        'hasAccessibilityPermission': true,
+      });
+
+      final entity = model.toEntity();
+      expect(entity.schedule.isScheduled, isTrue);
+      expect(entity.schedule.isActive, isTrue);
+      expect(entity.schedule.startTime, const DayTime(hour: 21, minute: 30));
+      expect(entity.schedule.endTime, const DayTime(hour: 6, minute: 0));
+      expect(entity.allPermissionsGranted, isTrue);
+      expect(entity.grantedPermissionsCount, DetoxPermission.values.length);
+    });
+  });
+}
