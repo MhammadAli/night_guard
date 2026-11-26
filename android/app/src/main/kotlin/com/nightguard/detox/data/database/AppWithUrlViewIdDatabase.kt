@@ -1,16 +1,14 @@
-package com.nightguard.detox.database
+package com.nightguard.detox.data.database
 
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * High-performance database manager for dynamic address-bar View IDs.
- * Uses native Android SQLite storage when Context is available, with an in-memory
- * fallback for test environments.
+ * SQLite database manager for dynamic address-bar View IDs,
+ * with an in-memory fallback for JVM unit tests.
  */
 class AppWithUrlViewIdDatabase private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION),
@@ -39,17 +37,12 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
             }
         }
 
-        /**
-         * Resolves the DAO instance. If Context was initialized, returns the SQLite DAO.
-         * Otherwise returns the in-memory DAO (useful for unit tests and early boot).
-         */
         fun getDao(context: Context? = null): AppWithUrlViewIdDao {
             if (context != null && instance == null) {
                 init(context)
             }
             instance?.let { return it }
 
-            // In-memory fallback
             if (inMemoryDao == null) {
                 synchronized(this) {
                     if (inMemoryDao == null) {
@@ -60,9 +53,6 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
             return inMemoryDao!!
         }
 
-        /**
-         * Allows tests to explicitly supply an in-memory DAO.
-         */
         fun setMockDao(dao: AppWithUrlViewIdDao?) {
             inMemoryDao = dao
         }
@@ -86,40 +76,23 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
     }
 
     override fun findViewIdUsingPackageName(pkg: String): List<AppWithUrlViewIdInfo> {
-        val results = mutableListOf<AppWithUrlViewIdInfo>()
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLE_NAME,
-            arrayOf(COLUMN_PACKAGE, COLUMN_VIEW_ID),
-            "$COLUMN_PACKAGE = ?",
-            arrayOf(pkg),
-            null,
-            null,
-            null
-        )
-        cursor.use {
-            val pkgIdx = it.getColumnIndexOrThrow(COLUMN_PACKAGE)
-            val viewIdx = it.getColumnIndexOrThrow(COLUMN_VIEW_ID)
-            while (it.moveToNext()) {
-                results.add(
-                    AppWithUrlViewIdInfo(
-                        appPackageName = it.getString(pkgIdx),
-                        viewIdResName = it.getString(viewIdx)
-                    )
-                )
-            }
-        }
-        return results
+        return queryEntries("$COLUMN_PACKAGE = ?", arrayOf(pkg))
     }
 
     override fun getAll(): List<AppWithUrlViewIdInfo> {
+        return queryEntries(null, null)
+    }
+
+    private fun queryEntries(
+        selection: String?,
+        selectionArgs: Array<String>?
+    ): List<AppWithUrlViewIdInfo> {
         val results = mutableListOf<AppWithUrlViewIdInfo>()
-        val db = readableDatabase
-        val cursor = db.query(
+        val cursor = readableDatabase.query(
             TABLE_NAME,
             arrayOf(COLUMN_PACKAGE, COLUMN_VIEW_ID),
-            null,
-            null,
+            selection,
+            selectionArgs,
             null,
             null,
             null
@@ -140,12 +113,11 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
     }
 
     override fun insertPackageName(info: AppWithUrlViewIdInfo) {
-        val db = writableDatabase
         val values = ContentValues().apply {
             put(COLUMN_PACKAGE, info.appPackageName)
             put(COLUMN_VIEW_ID, info.viewIdResName)
         }
-        db.insertWithOnConflict(
+        writableDatabase.insertWithOnConflict(
             TABLE_NAME,
             null,
             values,
@@ -154,13 +126,9 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
     }
 
     override fun deleteAll() {
-        val db = writableDatabase
-        db.delete(TABLE_NAME, null, null)
+        writableDatabase.delete(TABLE_NAME, null, null)
     }
 
-    /**
-     * Thread-safe In-Memory implementation used when Android SQLite context is unavailable.
-     */
     class InMemoryAppWithUrlViewIdDao : AppWithUrlViewIdDao {
         private val storage = CopyOnWriteArrayList<AppWithUrlViewIdInfo>()
 
@@ -168,9 +136,7 @@ class AppWithUrlViewIdDatabase private constructor(context: Context) :
             return storage.filter { it.appPackageName == pkg }
         }
 
-        override fun getAll(): List<AppWithUrlViewIdInfo> {
-            return ArrayList(storage)
-        }
+        override fun getAll(): List<AppWithUrlViewIdInfo> = ArrayList(storage)
 
         override fun insertPackageName(info: AppWithUrlViewIdInfo) {
             storage.removeIf { it.appPackageName == info.appPackageName && it.viewIdResName == info.viewIdResName }

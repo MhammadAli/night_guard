@@ -1,8 +1,8 @@
-package com.nightguard.detox
+package com.nightguard.detox.platform.bridge
 
-import io.flutter.plugin.common.EventChannel
 import android.os.Handler
 import android.os.Looper
+import io.flutter.plugin.common.EventChannel
 
 object DetoxEventStreamHandler : EventChannel.StreamHandler {
     private var eventSink: EventChannel.EventSink? = null

@@ -114,22 +114,48 @@ lib/
                 └── time_selector_card.dart        # Tappable start/end time selector card
 
 android/app/src/main/kotlin/com/nightguard/detox/
-├── MainActivity.kt               # MethodChannel/EventChannel host & permission state checks
-├── DetoxAccessibilityService.kt  # Real-time browser URL/preview inspection & anti-tamper guard
-├── DetoxOverlayService.kt        # Full-screen lockdown & penalty overlay service
-├── DetoxWatcherService.kt        # UsageStats watchdog fallback service
-├── DetoxScheduler.kt             # Exact AlarmManager scheduling
-├── DetoxAlarmReceiver.kt         # Session start/end broadcast receiver
-├── BootReceiver.kt               # Reboot & package-replace schedule/service restoration
-├── DetoxPreferences.kt           # SharedPreferences persistence
-├── BrowserViewIdResolver.kt      # Cached address-bar & preview-sheet View ID resolver
-├── ContentMatchingEngine.kt      # 4-layer domain & keyword evaluation engine
-├── NormalizedDomainFastMatcher.kt# In-memory blocklist asset loader & O(1) matcher
-├── SafeSearchEngine.kt           # Search engine URL parser & SafeSearch rewriter
-├── SafeSearchActionDispatcher.kt # Chrome in-tab injection & intent fallback
-├── SafeSearchDebounceManager.kt  # Anti-loop SafeSearch redirect debouncer
-├── UrlNormalizerEngine.kt        # URL decoding, domain extraction & embedded-URL parser
-└── database/                     # SQLite fallback store for dynamic browser View IDs
+├── MainActivity.kt                                # Thin FlutterActivity host & blocklist preload
+├── DetoxAccessibilityService.kt                   # Thin AccessibilityService delegating tamper & content checks
+├── DetoxOverlayService.kt                         # Thin foreground overlay WindowManager service
+├── DetoxWatcherService.kt                         # UsageStats watchdog fallback service
+├── DetoxAlarmReceiver.kt                          # Session start/end broadcast receiver
+├── BootReceiver.kt                                # Reboot & package-replace restoration receiver
+├── domain/
+│   ├── model/
+│   │   ├── DetoxScheduleConfig.kt                 # Schedule window math & countdown formatting
+│   │   └── ContentMatchResult.kt                  # Content evaluation result model
+│   ├── repository/
+│   │   └── DetoxSettingsRepository.kt             # Settings persistence contract
+│   └── engine/
+│       ├── ContentMatchingEngine.kt               # 4-layer domain & keyword evaluation engine
+│       ├── DomainBlocklistCatalog.kt              # Built-in safe domains & category catalogs
+│       ├── NormalizedDomainFastMatcher.kt         # In-memory blocklist O(1) matcher
+│       ├── SafeSearchDebounceManager.kt           # Anti-loop SafeSearch redirect debouncer
+│       ├── SafeSearchEngine.kt                    # Search engine URL parser & SafeSearch rewriter
+│       └── UrlNormalizerEngine.kt                 # URL decoding, domain extraction & embedded-URL parser
+├── data/
+│   ├── assets/
+│   │   └── DomainBlocklistAssetLoader.kt          # APK asset blocklist preloader
+│   ├── database/                                  # SQLite fallback store for dynamic browser View IDs
+│   └── preferences/
+│       └── DetoxPreferences.kt                    # SharedPreferences DetoxSettingsRepository impl
+└── platform/
+    ├── accessibility/
+    │   ├── AntiTamperGuard.kt                     # Settings/installer/launcher anti-tamper guard
+    │   ├── AntiTamperRules.kt                     # Anti-tamper package, class & view ID rule tables
+    │   ├── BrowserContentInspector.kt             # Multi-window browser/social content & SafeSearch pipeline
+    │   ├── BrowserViewIdResolver.kt               # Cached address-bar & preview-sheet View ID resolver
+    │   └── SafeSearchActionDispatcher.kt          # Chrome in-tab injection & intent fallback
+    ├── bridge/
+    │   ├── DetoxEventStreamHandler.kt             # EventChannel bridge to Flutter
+    │   └── DetoxMethodCallHandler.kt              # MethodChannel command & state router
+    ├── enforcement/
+    │   ├── DetoxScheduler.kt                      # Exact AlarmManager scheduling
+    │   └── DetoxServiceController.kt              # Shared overlay/watcher/home launch helpers
+    ├── overlay/
+    │   └── OverlayTimerController.kt              # Overlay countdown & penalty view controller
+    └── permission/
+        └── SystemPermissionManager.kt             # Centralized Android permission checks & settings intents
 ```
 
 ---

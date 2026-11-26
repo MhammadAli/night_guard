@@ -1,0 +1,290 @@
+package com.nightguard.detox.platform.accessibility
+
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.Locale
+
+class AntiTamperGuard {
+
+    fun evaluateTamperAttempt(
+        event: AccessibilityEvent,
+        rootNode: AccessibilityNodeInfo?,
+        sourceNode: AccessibilityNodeInfo?,
+        isDoingPermissionRequest: Boolean
+    ): String? {
+        if (isDoingPermissionRequest) return null
+
+        val packageName = event.packageName?.toString()?.lowercase(Locale.ROOT) ?: ""
+        val className = event.className?.toString() ?: ""
+        val screenText = event.text.joinToString(" ") { it?.toString() ?: "" }.lowercase(Locale.ROOT)
+        val eventType = event.eventType
+
+        return checkSettingsVectors(packageName, className, screenText, eventType, rootNode, sourceNode)
+            ?: checkInstallerAndStoreVectors(packageName, className, screenText, rootNode)
+            ?: checkSystemAndLauncherVectors(packageName, className, screenText, rootNode)
+            ?: checkOemManagerVectors(packageName, className, screenText, rootNode)
+    }
+
+    private fun checkSettingsVectors(
+        packageName: String,
+        className: String,
+        screenText: String,
+        eventType: Int,
+        rootNode: AccessibilityNodeInfo?,
+        sourceNode: AccessibilityNodeInfo?
+    ): String? {
+        if (packageName == AntiTamperRules.PKG_SETTINGS) {
+            val clickedOrFocused = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED
+            if (clickedOrFocused && (containsNightGuard(screenText) || nodeMentionsNightGuard(sourceNode))) {
+                return "Settings modification for Night Guard is locked."
+            }
+        }
+
+        if ((packageName == AntiTamperRules.PKG_SETTINGS ||
+                packageName == AntiTamperRules.PKG_GOOGLE_INSTALLER ||
+                packageName == AntiTamperRules.PKG_ANDROID_INSTALLER) &&
+            eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        ) {
+            val buttonText = (sourceNode?.text?.toString() ?: screenText).lowercase(Locale.ROOT)
+            val isDangerousButton = AntiTamperRules.DANGEROUS_BUTTON_TOKENS.any { buttonText.contains(it) }
+            if (isDangerousButton && screenMentionsNightGuard(screenText, rootNode)) {
+                return "Tampering with Night Guard is restricted."
+            }
+        }
+
+        if (packageName != AntiTamperRules.PKG_SETTINGS) return null
+
+        val mentionsNightGuard = screenMentionsNightGuard(screenText, rootNode)
+
+        val isDeviceAdminClass = className == "com.android.settings.SubSettings" ||
+            AntiTamperRules.DEVICE_ADMIN_CLASSES.any { className.contains(it, ignoreCase = true) }
+        val mentionsDeviceAdmin = AntiTamperRules.DEVICE_ADMIN_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        val hasActionBtnNode = AntiTamperRules.DEVICE_ADMIN_BUTTON_IDS.any { hasViewId(rootNode, it) }
+
+        if ((isDeviceAdminClass && mentionsDeviceAdmin && mentionsNightGuard) ||
+            (mentionsNightGuard && (screenText.contains("deactivate") || containsNodeText(rootNode, "deactivate"))) ||
+            (hasActionBtnNode && mentionsNightGuard)
+        ) {
+            return "Device Administrator deactivation is locked by Night Guard."
+        }
+
+        val isAppDetailsClass = AntiTamperRules.APP_DETAILS_CLASSES.any {
+            className.contains(it, ignoreCase = true)
+        }
+        val isAppInfoContext = AntiTamperRules.APP_INFO_CONTEXT_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        if (mentionsNightGuard && isAppDetailsClass && isAppInfoContext) {
+            return "Night Guard settings cannot be modified during active sessions."
+        }
+
+        for (headerId in AntiTamperRules.APP_HEADER_VIEW_IDS) {
+            val headerNodes = safeFindByViewId(rootNode, headerId)
+            if (headerNodes.any { containsNightGuard(it.text?.toString()?.lowercase(Locale.ROOT) ?: "") }) {
+                return "Night Guard settings cannot be modified during active sessions."
+            }
+        }
+
+        val isAccessibilityToggleClass = AntiTamperRules.ACCESSIBILITY_TOGGLE_CLASSES.any {
+            className.contains(it, ignoreCase = true)
+        }
+        val isAccessibilityContext = AntiTamperRules.ACCESSIBILITY_CONTEXT_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        val isStopConfirmation = AntiTamperRules.STOP_CONFIRMATION_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        if (isStopConfirmation || (mentionsNightGuard && isAccessibilityToggleClass && isAccessibilityContext)) {
+            return "Disabling Accessibility Service is locked by Night Guard."
+        }
+
+        val isFactoryReset = AntiTamperRules.FACTORY_RESET_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        } || hasViewId(rootNode, "com.android.settings:id/initiate_master_clear")
+        if (isFactoryReset) {
+            return "Factory reset is restricted by Night Guard."
+        }
+
+        if (screenText.contains("privatespace") || containsNodeText(rootNode, "privatespace")) {
+            return "Accessing PrivateSpace is restricted by Night Guard."
+        }
+
+        return null
+    }
+
+    private fun checkInstallerAndStoreVectors(
+        packageName: String,
+        className: String,
+        screenText: String,
+        rootNode: AccessibilityNodeInfo?
+    ): String? {
+        if (packageName == AntiTamperRules.PKG_GOOGLE_INSTALLER ||
+            packageName == AntiTamperRules.PKG_ANDROID_INSTALLER
+        ) {
+            if (screenMentionsNightGuard(screenText, rootNode) &&
+                (screenText.contains("uninstall") ||
+                    containsNodeText(rootNode, "uninstall") ||
+                    className.contains("UninstallerActivity", ignoreCase = true))
+            ) {
+                return "Uninstalling Night Guard is restricted."
+            }
+        }
+
+        if (packageName == "com.android.vending") {
+            val mentionsApp = screenMentionsNightGuard(screenText, rootNode)
+            if (mentionsApp && (screenText.contains("uninstall") || containsNodeText(rootNode, "uninstall"))) {
+                return "Uninstalling Night Guard via Google Play is restricted."
+            }
+            if (hasViewId(rootNode, "com.android.vending:id/my_account") &&
+                screenText.contains("manage") &&
+                mentionsApp
+            ) {
+                return "Uninstalling Night Guard via Google Play is restricted."
+            }
+        }
+
+        return null
+    }
+
+    private fun checkSystemAndLauncherVectors(
+        packageName: String,
+        className: String,
+        screenText: String,
+        rootNode: AccessibilityNodeInfo?
+    ): String? {
+        if (className == "com.android.systemui.user.ui.dialog.UserSwitchDialog" ||
+            className.contains("UserSwitchDialog", ignoreCase = true) ||
+            hasViewId(rootNode, "com.android.systemui:id/multi_user_switch")
+        ) {
+            return "Switching user profiles is restricted by Night Guard."
+        }
+
+        if ((packageName == "com.sec.android.app.launcher" ||
+                packageName == "com.sec.android.app.desktoplauncher") &&
+            hasViewId(rootNode, "com.sec.android.app.launcher:id/multi_select_uninstall")
+        ) {
+            return "Uninstalling Night Guard is restricted."
+        }
+
+        if ((packageName == "com.android.launcher3" ||
+                packageName == "com.google.android.apps.nexuslauncher" ||
+                className.contains("DesktopSettingsActivity", ignoreCase = true)) &&
+            AntiTamperRules.AOSP_LAUNCHER_REMOVE_IDS.any { hasViewId(rootNode, it) }
+        ) {
+            return "Uninstalling Night Guard is restricted."
+        }
+
+        if ((packageName == "com.huawei.android.launcher" ||
+                packageName == "com.qqlabs.minimalistlauncher" ||
+                packageName.contains("launcher", ignoreCase = true)) &&
+            (screenText.contains("uninstall") || containsNodeText(rootNode, "uninstall")) &&
+            screenMentionsNightGuard(screenText, rootNode)
+        ) {
+            return "Uninstalling Night Guard is restricted."
+        }
+
+        return null
+    }
+
+    private fun checkOemManagerVectors(
+        packageName: String,
+        className: String,
+        screenText: String,
+        rootNode: AccessibilityNodeInfo?
+    ): String? {
+        if (packageName == "com.miui.securitycenter" || packageName == "com.miui.securitycore") {
+            val detailNodes = safeFindByViewId(rootNode, "com.miui.securitycenter:id/app_manager_details_applabel")
+            if (detailNodes.isNotEmpty()) {
+                val appLabel = detailNodes[0].text?.toString()?.lowercase(Locale.ROOT) ?: ""
+                if (containsNightGuard(appLabel) || containsNightGuard(screenText)) {
+                    return "Tampering via device manager is restricted by Night Guard."
+                }
+            }
+            if (className.contains("XSpaceSettingActivity", ignoreCase = true) ||
+                hasViewId(rootNode, "com.miui.securitycore:id/creteSpace")
+            ) {
+                return "Tampering via Second Space is restricted by Night Guard."
+            }
+        }
+
+        if (packageName == "com.samsung.android.lool") {
+            val isCleaning = screenText.contains("storage") ||
+                screenText.contains("clean") ||
+                hasViewId(rootNode, "com.samsung.android.lool:id/storage_clean_button")
+            if (isCleaning && screenMentionsNightGuard(screenText, rootNode)) {
+                return "Tampering via Device Care is restricted by Night Guard."
+            }
+        }
+
+        if (packageName == "com.huawei.systemmanager") {
+            if (hasViewId(rootNode, "com.huawei.systemmanager:id/super_save_mode_switch")) {
+                return "Bypassing restrictions via Ultra Power Saving is restricted."
+            }
+            if (screenMentionsNightGuard(screenText, rootNode)) {
+                return "Tampering via Huawei Optimizer is restricted by Night Guard."
+            }
+        }
+
+        if (packageName == "com.huawei.appmarket" &&
+            (screenText.contains("uninstall") || containsNodeText(rootNode, "uninstall")) &&
+            screenMentionsNightGuard(screenText, rootNode)
+        ) {
+            return "Uninstalling Night Guard via AppGallery is restricted."
+        }
+
+        if (packageName == "com.coloros.systemclone") {
+            return "Tampering via System Clone is restricted by Night Guard."
+        }
+
+        return null
+    }
+
+    private fun containsNightGuard(text: String): Boolean =
+        AntiTamperRules.NIGHT_GUARD_TOKENS.any { text.contains(it, ignoreCase = true) }
+
+    private fun screenMentionsNightGuard(screenText: String, rootNode: AccessibilityNodeInfo?): Boolean {
+        return containsNightGuard(screenText) ||
+            AntiTamperRules.NIGHT_GUARD_TOKENS.any { containsNodeText(rootNode, it) }
+    }
+
+    private fun nodeMentionsNightGuard(node: AccessibilityNodeInfo?, depth: Int = 0): Boolean {
+        if (node == null || depth > 4) return false
+        val text = node.text?.toString()
+        if (text != null && containsNightGuard(text)) return true
+        val desc = node.contentDescription?.toString()
+        if (desc != null && containsNightGuard(desc)) return true
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (nodeMentionsNightGuard(child, depth + 1)) return true
+        }
+        return false
+    }
+
+    private fun containsNodeText(rootNode: AccessibilityNodeInfo?, targetText: String): Boolean {
+        if (rootNode == null) return false
+        return try {
+            !rootNode.findAccessibilityNodeInfosByText(targetText).isNullOrEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun hasViewId(rootNode: AccessibilityNodeInfo?, viewId: String): Boolean =
+        safeFindByViewId(rootNode, viewId).isNotEmpty()
+
+    private fun safeFindByViewId(
+        rootNode: AccessibilityNodeInfo?,
+        viewId: String
+    ): List<AccessibilityNodeInfo> {
+        if (rootNode == null) return emptyList()
+        return try {
+            rootNode.findAccessibilityNodeInfosByViewId(viewId) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}

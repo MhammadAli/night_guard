@@ -1,5 +1,6 @@
 package com.nightguard.detox
 
+import com.nightguard.detox.domain.engine.SafeSearchDebounceManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

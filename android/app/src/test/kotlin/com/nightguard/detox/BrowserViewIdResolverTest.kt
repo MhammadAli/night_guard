@@ -1,7 +1,8 @@
 package com.nightguard.detox
 
-import com.nightguard.detox.database.AppWithUrlViewIdDatabase
-import com.nightguard.detox.database.AppWithUrlViewIdInfo
+import com.nightguard.detox.data.database.AppWithUrlViewIdDatabase
+import com.nightguard.detox.data.database.AppWithUrlViewIdInfo
+import com.nightguard.detox.platform.accessibility.BrowserViewIdResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -44,10 +45,6 @@ class BrowserViewIdResolverTest {
             )
             assertTrue("Expected IDs for $pkg should not be empty", ids.isNotEmpty())
             assertTrue("Expected $pkg to contain $expectedId", ids.contains(expectedId))
-
-            // Check MyAccessibilityServiceUtils compatibility wrapper
-            val utilsIds = MyAccessibilityServiceUtils.getSupportedAppViewIdFromPackageName(pkg, 2)
-            assertEquals("MyAccessibilityServiceUtils should return matching IDs", ids, utilsIds)
         }
     }
 

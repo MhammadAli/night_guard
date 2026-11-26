@@ -1,5 +1,7 @@
 package com.nightguard.detox
 
+import com.nightguard.detox.domain.engine.ContentMatchingEngine
+import com.nightguard.detox.domain.engine.NormalizedDomainFastMatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
