@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_guard2/domain/entities/content_category.dart';
+import 'package:night_guard2/domain/entities/custom_lists_config.dart';
 import 'package:night_guard2/domain/entities/day_time.dart';
 import 'package:night_guard2/domain/entities/detox_permission.dart';
 import 'package:night_guard2/domain/entities/detox_schedule.dart';
+import 'package:night_guard2/domain/entities/detox_schedule_window.dart';
 import 'package:night_guard2/domain/entities/detox_status.dart';
+import 'package:night_guard2/domain/entities/installed_app.dart';
 import 'package:night_guard2/domain/exceptions/detox_exception.dart';
 import 'package:night_guard2/domain/repositories/detox_repository.dart';
 import 'package:night_guard2/domain/usecases/cancel_detox_schedule.dart';
@@ -63,6 +66,40 @@ class _FakeDetoxRepository implements DetoxRepository {
 
   @override
   Stream<DetoxSessionEvent> watchSessionEvents() => const Stream.empty();
+
+  @override
+  Future<void> addCustomDomain({required String listType, required String domain}) async {}
+
+  @override
+  Future<WordRuleSaveResult> addCustomWord({required String listType, required String input}) async =>
+      WordRuleSaveResult(normalized: input, isPhrase: false);
+
+  @override
+  Future<void> completeOnboarding() async {}
+
+  @override
+  Future<List<InstalledApp>> getInstalledApps() async => const [];
+
+  @override
+  Future<void> removeCustomDomain({required String listType, required String domain}) async {}
+
+  @override
+  Future<void> removeCustomWord({required String listType, required String value, required bool isPhrase}) async {}
+
+  @override
+  Future<void> saveScheduleWindows(List<DetoxScheduleWindow> windows) async {}
+
+  @override
+  Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
+
+  @override
+  Future<void> setExtraCategoryEnabled({required String category, required bool enabled}) async {}
+
+  @override
+  Future<void> setNoVpnSafeSearch(bool enabled) async {}
+
+  @override
+  Future<void> startQuickFocus(int durationMinutes) async {}
 }
 
 void main() {
@@ -199,6 +236,29 @@ void main() {
       expect(result.isCategoryEnabled(ContentCategory.drugs), isFalse);
       expect(result.isCategoryEnabled(ContentCategory.adult), isTrue);
       expect(result.isCategoryEnabled(ContentCategory.gambling), isTrue);
+    });
+  });
+
+  group('DetoxScheduleWindow & CustomListsConfig', () {
+    test('formats daysSummary presets and serializes cleanly', () {
+      const weekdays = DetoxScheduleWindow(
+        id: 'w1',
+        label: 'Work Focus',
+        startTime: DayTime(hour: 9, minute: 0),
+        endTime: DayTime(hour: 17, minute: 0),
+        daysOfWeek: {1, 2, 3, 4, 5},
+      );
+      expect(weekdays.daysSummary, 'Weekdays');
+      expect(weekdays.isValid, isTrue);
+
+      final roundTrip = DetoxScheduleWindow.fromMap(weekdays.toMap());
+      expect(roundTrip, weekdays);
+
+      const lists = CustomListsConfig(
+        blockedApps: ['com.example.app'],
+        blockedPhrases: ['badphrase'],
+      );
+      expect(lists.totalRulesCount, 2);
     });
   });
 }

@@ -5,18 +5,27 @@ import '../../../core/widgets/info_banner.dart';
 import '../../cubit/detox_cubit.dart';
 import '../../cubit/detox_state.dart';
 import '../../cubit/screen_guard_cubit.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../schedule/schedule_screen.dart';
 import 'widgets/ai_screen_guard_card.dart';
 import 'widgets/content_filters_card.dart';
+import 'widgets/custom_rules_card.dart';
 import 'widgets/detox_status_header.dart';
 import 'widgets/empty_schedule_card.dart';
 import 'widgets/permissions_bottom_sheet.dart';
 import 'widgets/protection_setup_banner.dart';
 import 'widgets/scheduled_session_card.dart';
 
-/// Main dashboard displaying permission readiness and the daily detox schedule.
-class HomeScreen extends StatelessWidget {
+/// Main dashboard displaying permission readiness, insights, and detox controls.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _onboardingPrompted = false;
 
   void _openScheduleScreen(BuildContext context) {
     Navigator.push(
@@ -25,10 +34,27 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  void _maybePromptOnboarding(DetoxState state) {
+    if (_onboardingPrompted || state.isLoading) return;
+    if (!state.status.isOnboardingCompleted &&
+        !state.status.allPermissionsGranted) {
+      _onboardingPrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<DetoxCubit, DetoxState>(
+    return BlocConsumer<DetoxCubit, DetoxState>(
+      listener: (context, state) => _maybePromptOnboarding(state),
       builder: (context, state) {
+        _maybePromptOnboarding(state);
         final status = state.status;
         final schedule = status.schedule;
 
@@ -116,11 +142,15 @@ class HomeScreen extends StatelessWidget {
                                   isActive: schedule.isActive,
                                   allPermissionsGranted:
                                       status.allPermissionsGranted,
+                                  streakDays: status.streakDays,
+                                  todayBlocksCount: status.todayBlocksCount,
+                                  totalBlocksCount: status.totalBlocksCount,
                                 ),
                                 const SizedBox(height: 28),
                                 if (schedule.isScheduled)
                                   ScheduledSessionCard(
                                     schedule: schedule,
+                                    windows: status.scheduleWindows,
                                     onEdit: () => _openScheduleScreen(context),
                                   )
                                 else
@@ -138,6 +168,8 @@ class HomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 16),
                                 const AiScreenGuardCard(),
+                                const SizedBox(height: 16),
+                                const CustomRulesCard(),
                                 const SizedBox(height: 16),
                               ],
                             ),

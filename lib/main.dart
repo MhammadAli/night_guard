@@ -41,6 +41,7 @@ void main() {
             requestDetoxPermission: const RequestDetoxPermission(repository),
             toggleContentCategory: const ToggleContentCategory(repository),
             watchDetoxEvents: const WatchDetoxEvents(repository),
+            repository: repository,
           ),
         ),
         BlocProvider(

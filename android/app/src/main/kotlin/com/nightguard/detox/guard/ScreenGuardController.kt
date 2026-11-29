@@ -235,7 +235,7 @@ object ScreenGuardController {
         tier2Judge = judge
         pipeline = ScreenGuardPipeline(
             settings = preferences,
-            appFilterGate = AppFilterGate(ctx),
+            appFilterGate = AppFilterGate(ctx, preferences),
             capturer = newCapturer,
             frameDiffGate = FrameDiffGate(),
             preprocessor = ImagePreprocessor(),

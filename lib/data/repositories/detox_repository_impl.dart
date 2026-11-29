@@ -2,7 +2,9 @@ import 'package:flutter/services.dart';
 import '../../domain/entities/content_category.dart';
 import '../../domain/entities/day_time.dart';
 import '../../domain/entities/detox_permission.dart';
+import '../../domain/entities/detox_schedule_window.dart';
 import '../../domain/entities/detox_status.dart';
+import '../../domain/entities/installed_app.dart';
 import '../../domain/exceptions/detox_exception.dart';
 import '../../domain/repositories/detox_repository.dart';
 import '../datasources/detox_platform_datasource.dart';
@@ -66,6 +68,34 @@ class DetoxRepositoryImpl implements DetoxRepository {
   }
 
   @override
+  Future<void> saveScheduleWindows(List<DetoxScheduleWindow> windows) async {
+    try {
+      final saved = await _dataSource.saveScheduleWindows(windows);
+      if (!saved) {
+        throw const DetoxException('Cannot edit schedule during an active session.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to save schedule windows.');
+    }
+  }
+
+  @override
+  Future<void> startQuickFocus(int durationMinutes) async {
+    try {
+      final started = await _dataSource.startQuickFocus(durationMinutes);
+      if (!started) {
+        throw const DetoxException('Failed to start Quick Focus lock.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to start Quick Focus lock.');
+    }
+  }
+
+  @override
   Future<void> cancelSchedule() async {
     try {
       final canceled = await _dataSource.cancelDetox();
@@ -76,6 +106,15 @@ class DetoxRepositoryImpl implements DetoxRepository {
       rethrow;
     } on PlatformException catch (e) {
       throw DetoxException(e.message ?? 'Failed to cancel schedule.');
+    }
+  }
+
+  @override
+  Future<void> completeOnboarding() async {
+    try {
+      await _dataSource.completeOnboarding();
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to save onboarding state.');
     }
   }
 
@@ -105,6 +144,153 @@ class DetoxRepositoryImpl implements DetoxRepository {
       rethrow;
     } on PlatformException catch (e) {
       throw DetoxException(e.message ?? 'Failed to update content filter.');
+    }
+  }
+
+  @override
+  Future<void> setNoVpnSafeSearch(bool enabled) async {
+    try {
+      final updated = await _dataSource.setNoVpnSafeSearch(enabled);
+      if (!updated) {
+        throw const DetoxException('Cannot disable SafeSearch during an active session.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to update SafeSearch.');
+    }
+  }
+
+  @override
+  Future<void> setExtraCategoryEnabled({
+    required String category,
+    required bool enabled,
+  }) async {
+    try {
+      final updated = await _dataSource.setExtraCategoryBlocking(
+        category: category,
+        enabled: enabled,
+      );
+      if (!updated) {
+        throw const DetoxException('Cannot weaken filters during an active session.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to update filter.');
+    }
+  }
+
+  @override
+  Future<List<InstalledApp>> getInstalledApps() async {
+    try {
+      final raw = await _dataSource.getInstalledApps();
+      return raw.map(InstalledApp.fromMap).toList();
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to load installed apps.');
+    }
+  }
+
+  @override
+  Future<void> addCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    try {
+      final ok = await _dataSource.addCustomDomain(
+        listType: listType,
+        domain: domain,
+      );
+      if (!ok) {
+        throw const DetoxException('Failed to save domain rule.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to save domain rule.');
+    }
+  }
+
+  @override
+  Future<void> removeCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    try {
+      final ok = await _dataSource.removeCustomDomain(
+        listType: listType,
+        domain: domain,
+      );
+      if (!ok) {
+        throw const DetoxException('Failed to remove domain rule.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to remove domain rule.');
+    }
+  }
+
+  @override
+  Future<WordRuleSaveResult> addCustomWord({
+    required String listType,
+    required String input,
+  }) async {
+    try {
+      final raw = await _dataSource.addCustomWord(
+        listType: listType,
+        input: input,
+      );
+      return WordRuleSaveResult(
+        normalized: raw['normalized'] as String? ?? input.trim().toLowerCase(),
+        isPhrase: raw['isPhrase'] as bool? ?? false,
+      );
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to save word or phrase.');
+    }
+  }
+
+  @override
+  Future<void> removeCustomWord({
+    required String listType,
+    required String value,
+    required bool isPhrase,
+  }) async {
+    try {
+      final ok = await _dataSource.removeCustomWord(
+        listType: listType,
+        value: value,
+        isPhrase: isPhrase,
+      );
+      if (!ok) {
+        throw const DetoxException('Failed to remove word or phrase.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to remove word or phrase.');
+    }
+  }
+
+  @override
+  Future<void> setAppRule({
+    required String listType,
+    required String packageName,
+    required bool add,
+  }) async {
+    try {
+      final ok = await _dataSource.setAppRule(
+        listType: listType,
+        packageName: packageName,
+        add: add,
+      );
+      if (!ok) {
+        throw const DetoxException('Failed to update app rule.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to update app rule.');
     }
   }
 }

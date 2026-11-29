@@ -3,7 +3,11 @@ package com.nightguard.detox.data.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import com.nightguard.detox.domain.model.DetoxScheduleConfig
+import com.nightguard.detox.domain.model.DetoxScheduleWindow
 import com.nightguard.detox.domain.repository.DetoxSettingsRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class DetoxPreferences(context: Context) : DetoxSettingsRepository {
 
@@ -33,7 +37,32 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_NO_VPN_SAFE_SEARCH = "no_vpn_safe_search"
         private const val KEY_SCREEN_GUARD_ENABLED = "screen_guard_enabled"
         private const val KEY_SCREEN_GUARD_STRICT_MODE = "screen_guard_strict_mode"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_PROTECTION_START_MS = "protection_start_ms"
+        private const val KEY_TOTAL_BLOCKS_COUNT = "total_blocks_count"
+        private const val KEY_TODAY_BLOCKS_COUNT = "today_blocks_count"
+        private const val KEY_TODAY_BLOCKS_DAY_KEY = "today_blocks_day_key"
+        private const val KEY_SCHEDULE_WINDOWS = "schedule_windows_serialized"
+        private const val KEY_QUICK_LOCK_END_MS = "quick_lock_end_ms"
+        private const val KEY_USER_BLOCKED_APPS = "user_blocked_apps"
+        private const val KEY_USER_WHITELISTED_APPS = "user_whitelisted_apps"
+        private const val KEY_USER_BLOCKED_PHRASES = "user_blocked_phrases"
+        private const val KEY_USER_WHITELISTED_KEYWORDS = "user_whitelisted_keywords"
+        private const val KEY_USER_WHITELISTED_PHRASES = "user_whitelisted_phrases"
+        private const val DAY_MILLIS = 86_400_000L
     }
+
+    private fun readStringSetCopy(key: String): Set<String> {
+        val raw = prefs.getStringSet(key, null) ?: return emptySet()
+        return HashSet(raw)
+    }
+
+    private fun writeStringSetCopy(key: String, value: Set<String>) {
+        prefs.edit().putStringSet(key, HashSet(value)).apply()
+    }
+
+    private fun currentDayKey(nowMs: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
 
     override var startHour: Int
         get() = prefs.getInt(KEY_START_HOUR, 0)
@@ -92,20 +121,20 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         set(value) = prefs.edit().putBoolean(KEY_WHITE_SPACE_ALLOW, value).apply()
 
     override var userWebsiteWhitelist: Set<String>
-        get() = prefs.getStringSet(KEY_USER_WHITELIST, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_USER_WHITELIST, value).apply()
+        get() = readStringSetCopy(KEY_USER_WHITELIST)
+        set(value) = writeStringSetCopy(KEY_USER_WHITELIST, value)
 
     override var userWhitelistWithoutExtension: Set<String>
-        get() = prefs.getStringSet(KEY_USER_WHITELIST_NO_EXT, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_USER_WHITELIST_NO_EXT, value).apply()
+        get() = readStringSetCopy(KEY_USER_WHITELIST_NO_EXT)
+        set(value) = writeStringSetCopy(KEY_USER_WHITELIST_NO_EXT, value)
 
     override var customUserBlockedWebsites: Set<String>
-        get() = prefs.getStringSet(KEY_USER_BLOCKED_WEBSITES, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_USER_BLOCKED_WEBSITES, value).apply()
+        get() = readStringSetCopy(KEY_USER_BLOCKED_WEBSITES)
+        set(value) = writeStringSetCopy(KEY_USER_BLOCKED_WEBSITES, value)
 
     override var customBlockedKeywords: Set<String>
-        get() = prefs.getStringSet(KEY_USER_BLOCKED_KEYWORDS, emptySet()) ?: emptySet()
-        set(value) = prefs.edit().putStringSet(KEY_USER_BLOCKED_KEYWORDS, value).apply()
+        get() = readStringSetCopy(KEY_USER_BLOCKED_KEYWORDS)
+        set(value) = writeStringSetCopy(KEY_USER_BLOCKED_KEYWORDS, value)
 
     override var isNoVpnSafeSearchOn: Boolean
         get() = prefs.getBoolean(KEY_NO_VPN_SAFE_SEARCH, true)
@@ -119,6 +148,130 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         get() = prefs.getBoolean(KEY_SCREEN_GUARD_STRICT_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_SCREEN_GUARD_STRICT_MODE, value).apply()
 
+    override var isOnboardingCompleted: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
+    override var protectionStartTimeMs: Long
+        get() = prefs.getLong(KEY_PROTECTION_START_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_PROTECTION_START_MS, value).apply()
+
+    override var totalBlocksCount: Int
+        get() = prefs.getInt(KEY_TOTAL_BLOCKS_COUNT, 0)
+        set(value) = prefs.edit().putInt(KEY_TOTAL_BLOCKS_COUNT, value).apply()
+
+    override var todayBlocksCount: Int
+        get() {
+            val today = currentDayKey(System.currentTimeMillis())
+            val storedDay = prefs.getString(KEY_TODAY_BLOCKS_DAY_KEY, null)
+            return if (storedDay == today) prefs.getInt(KEY_TODAY_BLOCKS_COUNT, 0) else 0
+        }
+        set(value) {
+            val today = currentDayKey(System.currentTimeMillis())
+            prefs.edit()
+                .putString(KEY_TODAY_BLOCKS_DAY_KEY, today)
+                .putInt(KEY_TODAY_BLOCKS_COUNT, value)
+                .apply()
+        }
+
+    override var quickLockEndTimeMillis: Long
+        get() = prefs.getLong(KEY_QUICK_LOCK_END_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_QUICK_LOCK_END_MS, value).apply()
+
+    override var userBlockedApps: Set<String>
+        get() = readStringSetCopy(KEY_USER_BLOCKED_APPS)
+        set(value) = writeStringSetCopy(KEY_USER_BLOCKED_APPS, value)
+
+    override var userWhitelistedApps: Set<String>
+        get() = readStringSetCopy(KEY_USER_WHITELISTED_APPS)
+        set(value) = writeStringSetCopy(KEY_USER_WHITELISTED_APPS, value)
+
+    override var customBlockedPhrases: Set<String>
+        get() = readStringSetCopy(KEY_USER_BLOCKED_PHRASES)
+        set(value) = writeStringSetCopy(KEY_USER_BLOCKED_PHRASES, value)
+
+    override var userWhitelistedKeywords: Set<String>
+        get() = readStringSetCopy(KEY_USER_WHITELISTED_KEYWORDS)
+        set(value) = writeStringSetCopy(KEY_USER_WHITELISTED_KEYWORDS, value)
+
+    override var userWhitelistedPhrases: Set<String>
+        get() = readStringSetCopy(KEY_USER_WHITELISTED_PHRASES)
+        set(value) = writeStringSetCopy(KEY_USER_WHITELISTED_PHRASES, value)
+
+    override fun ensureProtectionStarted(nowMs: Long) {
+        if (protectionStartTimeMs <= 0L) {
+            protectionStartTimeMs = nowMs
+        }
+    }
+
+    override fun recordBlockEvent(nowMs: Long) {
+        ensureProtectionStarted(nowMs)
+        val today = currentDayKey(nowMs)
+        val storedDay = prefs.getString(KEY_TODAY_BLOCKS_DAY_KEY, null)
+        val nextToday = if (storedDay == today) prefs.getInt(KEY_TODAY_BLOCKS_COUNT, 0) + 1 else 1
+        val nextTotal = prefs.getInt(KEY_TOTAL_BLOCKS_COUNT, 0) + 1
+        prefs.edit()
+            .putString(KEY_TODAY_BLOCKS_DAY_KEY, today)
+            .putInt(KEY_TODAY_BLOCKS_COUNT, nextToday)
+            .putInt(KEY_TOTAL_BLOCKS_COUNT, nextTotal)
+            .apply()
+    }
+
+    override fun computeCleanStreakDays(nowMs: Long): Int {
+        val start = protectionStartTimeMs
+        if (start <= 0L) return 0
+        val elapsedDays = ((nowMs - start).coerceAtLeast(0L) / DAY_MILLIS).toInt()
+        return elapsedDays + 1
+    }
+
+    override fun getScheduleWindows(): List<DetoxScheduleWindow> {
+        val raw = prefs.getString(KEY_SCHEDULE_WINDOWS, null)
+        if (!raw.isNullOrBlank()) {
+            return DetoxScheduleWindow.deserializeList(raw)
+        }
+        if (isScheduled) {
+            return listOf(
+                DetoxScheduleWindow(
+                    id = "default_daily",
+                    label = "Daily Detox",
+                    startHour = startHour,
+                    startMinute = startMinute,
+                    endHour = endHour,
+                    endMinute = endMinute,
+                    daysOfWeek = DetoxScheduleWindow.ALL_DAYS,
+                    isEnabled = true
+                )
+            )
+        }
+        return emptyList()
+    }
+
+    override fun saveScheduleWindows(windows: List<DetoxScheduleWindow>) {
+        val valid = windows.filter { it.isValid }
+        val serialized = DetoxScheduleWindow.serializeList(valid)
+        val primary = valid.firstOrNull { it.isEnabled } ?: valid.firstOrNull()
+        val editor = prefs.edit().putString(KEY_SCHEDULE_WINDOWS, serialized)
+        if (primary != null && valid.any { it.isEnabled }) {
+            editor
+                .putInt(KEY_START_HOUR, primary.startHour)
+                .putInt(KEY_START_MINUTE, primary.startMinute)
+                .putInt(KEY_END_HOUR, primary.endHour)
+                .putInt(KEY_END_MINUTE, primary.endMinute)
+                .putBoolean(KEY_IS_SCHEDULED, true)
+        } else {
+            editor
+                .remove(KEY_START_HOUR)
+                .remove(KEY_START_MINUTE)
+                .remove(KEY_END_HOUR)
+                .remove(KEY_END_MINUTE)
+                .putBoolean(KEY_IS_SCHEDULED, false)
+            if (quickLockEndTimeMillis <= System.currentTimeMillis()) {
+                editor.putBoolean(KEY_IS_ACTIVE, false)
+            }
+        }
+        editor.apply()
+    }
+
     override fun getScheduleConfig(): DetoxScheduleConfig {
         return DetoxScheduleConfig(
             startHour = startHour,
@@ -131,13 +284,17 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
     }
 
     override fun saveSchedule(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int) {
-        prefs.edit()
-            .putInt(KEY_START_HOUR, startHour)
-            .putInt(KEY_START_MINUTE, startMinute)
-            .putInt(KEY_END_HOUR, endHour)
-            .putInt(KEY_END_MINUTE, endMinute)
-            .putBoolean(KEY_IS_SCHEDULED, true)
-            .apply()
+        val window = DetoxScheduleWindow(
+            id = "default_daily",
+            label = "Daily Detox",
+            startHour = startHour,
+            startMinute = startMinute,
+            endHour = endHour,
+            endMinute = endMinute,
+            daysOfWeek = DetoxScheduleWindow.ALL_DAYS,
+            isEnabled = true
+        )
+        saveScheduleWindows(listOf(window))
     }
 
     override fun clearSchedule() {
@@ -146,6 +303,8 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
             .remove(KEY_START_MINUTE)
             .remove(KEY_END_HOUR)
             .remove(KEY_END_MINUTE)
+            .remove(KEY_SCHEDULE_WINDOWS)
+            .putLong(KEY_QUICK_LOCK_END_MS, 0L)
             .putBoolean(KEY_IS_SCHEDULED, false)
             .putBoolean(KEY_IS_ACTIVE, false)
             .apply()

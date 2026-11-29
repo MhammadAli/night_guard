@@ -31,6 +31,8 @@ enum class BlockCategory(
         String.format(Locale.US, blockMessageFormat, domain)
 
     companion object {
+        val ALL_MASK: Long = (1L shl 0) or (1L shl 1) or (1L shl 2)
+
         fun firstMatching(mask: Long): BlockCategory? =
             entries.firstOrNull { (mask and it.bitFlag) != 0L }
 

@@ -16,6 +16,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
+import com.nightguard.detox.platform.enforcement.ProtectionNotificationManager
 
 class DetoxWatcherService : Service() {
 
@@ -35,19 +36,22 @@ class DetoxWatcherService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        ProtectionNotificationManager.ensureChannel(this)
+        ProtectionNotificationManager.updateWatcher(this, true)
+        val notification = ProtectionNotificationManager.buildNotification(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
-                NOTIFICATION_ID,
-                createNotification(),
+                ProtectionNotificationManager.NOTIFICATION_ID,
+                notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             )
         } else {
-            startForeground(NOTIFICATION_ID, createNotification())
+            startForeground(ProtectionNotificationManager.NOTIFICATION_ID, notification)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ProtectionNotificationManager.updateWatcher(this, true)
         if (!isRunning) {
             isRunning = true
             startWatching()
@@ -150,9 +154,11 @@ class DetoxWatcherService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         isRunning = false
         watcherRunnable?.let { handler.removeCallbacks(it) }
+        ProtectionNotificationManager.updateWatcher(this, false)
+        ProtectionNotificationManager.stopForegroundAndRefresh(this)
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

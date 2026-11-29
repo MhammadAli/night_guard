@@ -8,6 +8,8 @@ import android.os.Build
 import android.util.Log
 import com.nightguard.detox.DetoxAlarmReceiver
 import com.nightguard.detox.data.preferences.DetoxPreferences
+import com.nightguard.detox.domain.model.DetoxScheduleEvaluator
+import com.nightguard.detox.platform.bridge.DetoxEventStreamHandler
 import java.util.Calendar
 
 class DetoxScheduler(private val context: Context) {
@@ -24,39 +26,61 @@ class DetoxScheduler(private val context: Context) {
     }
 
     fun schedule(isFromAlarm: Boolean = false) {
-        val config = prefs.getScheduleConfig()
-        if (!config.isScheduled) {
-            Log.d(TAG, "Detox is not scheduled, skipping.")
-            cancelAlarms()
+        val windows = prefs.getScheduleWindows()
+        val quickLockEnd = prefs.quickLockEndTimeMillis
+        val now = Calendar.getInstance()
+
+        if (quickLockEnd > 0L && quickLockEnd <= now.timeInMillis) {
+            prefs.quickLockEndTimeMillis = 0L
+        }
+
+        val activeEndMillis = DetoxScheduleEvaluator.activeEndMillis(
+            windows = windows,
+            quickLockEndMillis = prefs.quickLockEndTimeMillis,
+            now = now
+        )
+
+        if (activeEndMillis != null) {
+            if (!prefs.isActive && !isFromAlarm) {
+                Log.d(TAG, "Currently inside active detox window. Triggering start.")
+                triggerBroadcast(ACTION_DETOX_START)
+            }
+            scheduleAlarm(activeEndMillis, ACTION_DETOX_END, REQUEST_CODE_END)
+
+            val afterEnd = (now.clone() as Calendar).apply {
+                timeInMillis = activeEndMillis
+            }
+            val nextStartAfterEnd = DetoxScheduleEvaluator.nextStartMillis(windows, afterEnd)
+            if (nextStartAfterEnd != null) {
+                scheduleAlarm(nextStartAfterEnd, ACTION_DETOX_START, REQUEST_CODE_START)
+            } else {
+                alarmManager.cancel(buildPendingIntent(ACTION_DETOX_START, REQUEST_CODE_START))
+            }
             return
         }
 
-        val now = Calendar.getInstance()
-        val (startCal, endCal) = config.computeWindowBounds(now)
-        val isCurrentlyInsideWindow = now.after(startCal) && now.before(endCal)
-
-        if (isCurrentlyInsideWindow) {
-            if (!config.isActive && !isFromAlarm) {
-                Log.d(TAG, "Currently inside window but state is inactive. Triggering start.")
-                triggerBroadcast(ACTION_DETOX_START)
-            }
-            scheduleAlarm(endCal.timeInMillis, ACTION_DETOX_END, REQUEST_CODE_END)
-
-            val nextStartCal = (startCal.clone() as Calendar).apply {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
-            scheduleAlarm(nextStartCal.timeInMillis, ACTION_DETOX_START, REQUEST_CODE_START)
-        } else {
-            if (config.isActive && !isFromAlarm) {
-                Log.d(TAG, "Currently outside window but state is active. Triggering end.")
-                triggerBroadcast(ACTION_DETOX_END)
-            }
-
-            if (startCal.before(now)) {
-                startCal.add(Calendar.DAY_OF_YEAR, 1)
-            }
-            scheduleAlarm(startCal.timeInMillis, ACTION_DETOX_START, REQUEST_CODE_START)
+        if (prefs.isActive && !isFromAlarm) {
+            Log.d(TAG, "Outside active window while active flag set. Triggering end.")
+            triggerBroadcast(ACTION_DETOX_END)
         }
+
+        val nextStart = DetoxScheduleEvaluator.nextStartMillis(windows, now)
+        if (nextStart != null) {
+            scheduleAlarm(nextStart, ACTION_DETOX_START, REQUEST_CODE_START)
+        } else {
+            Log.d(TAG, "No enabled schedule windows or quick lock; canceling alarms.")
+            cancelAlarms()
+        }
+    }
+
+    fun startQuickFocus(durationMinutes: Int) {
+        val clamped = durationMinutes.coerceIn(1, 720)
+        val endMillis = System.currentTimeMillis() + clamped * 60_000L
+        prefs.quickLockEndTimeMillis = endMillis
+        prefs.isActive = true
+        DetoxServiceController.startSessionOverlay(context)
+        DetoxEventStreamHandler.sendEvent("SESSION_STARTED")
+        scheduleAlarm(endMillis, ACTION_DETOX_END, REQUEST_CODE_END)
     }
 
     private fun scheduleAlarm(timeInMillis: Long, action: String, requestCode: Int) {

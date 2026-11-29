@@ -4,25 +4,33 @@ import '../../../../core/utils/time_formatter.dart';
 import '../../../../core/widgets/status_pill.dart';
 import '../../../../core/widgets/surface_card.dart';
 import '../../../../domain/entities/detox_schedule.dart';
+import '../../../../domain/entities/detox_schedule_window.dart';
 
-/// Displays the configured daily detox window and an edit action when inactive.
+/// Displays the configured detox windows and an edit action when inactive.
 class ScheduledSessionCard extends StatelessWidget {
   final DetoxSchedule schedule;
+  final List<DetoxScheduleWindow> windows;
   final VoidCallback onEdit;
 
   const ScheduledSessionCard({
     super.key,
     required this.schedule,
+    this.windows = const [],
     required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
-    final durationLabel = TimeFormatter.formatDurationMinutes(
-      schedule.durationInMinutes,
-    );
-    final startLabel = TimeFormatter.formatDayTime(context, schedule.startTime);
-    final endLabel = TimeFormatter.formatDayTime(context, schedule.endTime);
+    final enabledWindows = windows.where((w) => w.isEnabled).toList();
+    final primary = enabledWindows.isNotEmpty ? enabledWindows.first : null;
+    final startTime = primary?.startTime ?? schedule.startTime;
+    final endTime = primary?.endTime ?? schedule.endTime;
+    final durationMinutes = primary?.durationInMinutes ?? schedule.durationInMinutes;
+
+    final durationLabel = TimeFormatter.formatDurationMinutes(durationMinutes);
+    final startLabel = TimeFormatter.formatDayTime(context, startTime);
+    final endLabel = TimeFormatter.formatDayTime(context, endTime);
+    final extraCount = enabledWindows.length > 1 ? enabledWindows.length - 1 : 0;
 
     return SurfaceCard(
       padding: const EdgeInsets.all(22),
@@ -44,7 +52,7 @@ class ScheduledSessionCard extends StatelessWidget {
                 child: Text(
                   schedule.isActive
                       ? 'Active Detox Window'
-                      : 'Next Detox Session',
+                      : (primary?.label ?? 'Next Detox Session'),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -70,7 +78,19 @@ class ScheduledSessionCard extends StatelessWidget {
               letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 16),
+          if (primary != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              extraCount > 0
+                  ? '${primary.daysSummary} • +$extraCount more window(s)'
+                  : primary.daysSummary,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: NightGuardColors.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
           SurfaceCard(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             borderRadius: 14,

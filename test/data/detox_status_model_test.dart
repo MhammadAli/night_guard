@@ -50,6 +50,12 @@ void main() {
         'isAdultBlockingEnabled': true,
         'isDrugsBlockingEnabled': false,
         'isGamblingBlockingEnabled': true,
+        'streakDays': 5,
+        'todayBlocksCount': 3,
+        'totalBlocksCount': 12,
+        'isOnboardingCompleted': false,
+        'userBlockedApps': ['com.example.badapp'],
+        'customBlockedPhrases': ['badphrase'],
       });
 
       final entity = model.toEntity();
@@ -62,6 +68,12 @@ void main() {
       expect(entity.isCategoryEnabled(ContentCategory.adult), isTrue);
       expect(entity.isCategoryEnabled(ContentCategory.drugs), isFalse);
       expect(entity.isCategoryEnabled(ContentCategory.gambling), isTrue);
+      expect(entity.streakDays, 5);
+      expect(entity.todayBlocksCount, 3);
+      expect(entity.totalBlocksCount, 12);
+      expect(entity.isOnboardingCompleted, isFalse);
+      expect(entity.customLists.blockedApps, ['com.example.badapp']);
+      expect(entity.customLists.blockedPhrases, ['badphrase']);
     });
   });
 }

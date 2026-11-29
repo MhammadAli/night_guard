@@ -3,13 +3,15 @@ package com.nightguard.detox.data.database
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import com.nightguard.detox.domain.model.BlockCategory
 import com.nightguard.detox.domain.repository.BlockedDomainRepository
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.GZIPInputStream
 
 /**
- * Read-only SQLite repository backed by the pre-built `blocked_domains.db` asset.
- * Uses a 1 MB SQLite page cache cap and a 64-entry LRU cache to keep resident RAM minimal.
+ * Read-only SQLite repository backed by the pre-built `blocked_domains.db.gzip` asset.
+ * Extracts once to disk and uses a 1 MB SQLite page cache cap + 64-entry LRU cache.
  */
 class BlockedDomainsDatabase private constructor(
     private val context: Context
@@ -17,7 +19,8 @@ class BlockedDomainsDatabase private constructor(
 
     companion object {
         private const val TAG = "BlockedDomainsDatabase"
-        private const val ASSET_NAME = "blocked_domains.db"
+        private const val ASSET_NAME = "blocked_domains.db.gzip"
+        private const val LEGACY_ASSET_NAME = "blocked_domains.db"
         private const val DB_FILE_NAME = "blocked_domains.db"
         private const val EXPECTED_USER_VERSION = 1
         private const val COPY_BUFFER_SIZE = 32 * 1024
@@ -108,6 +111,12 @@ class BlockedDomainsDatabase private constructor(
         return matchedMask
     }
 
+    fun findAnyMatchingCategory(candidateStrippedDomains: List<String>): BlockCategory? {
+        if (candidateStrippedDomains.isEmpty()) return null
+        val mask = findMatchingCategoryMask(candidateStrippedDomains, BlockCategory.ALL_MASK)
+        return BlockCategory.firstMatching(mask)
+    }
+
     fun clearCache() {
         synchronized(lruCache) {
             lruCache.clear()
@@ -135,7 +144,12 @@ class BlockedDomainsDatabase private constructor(
         dbFile.parentFile?.mkdirs()
         val tmpFile = File(dbFile.parentFile, "$DB_FILE_NAME.tmp")
         return try {
-            context.assets.open(ASSET_NAME).use { input ->
+            val stream = try {
+                GZIPInputStream(context.assets.open(ASSET_NAME), COPY_BUFFER_SIZE)
+            } catch (_: Exception) {
+                context.assets.open(LEGACY_ASSET_NAME)
+            }
+            stream.use { input ->
                 FileOutputStream(tmpFile).use { output ->
                     val buffer = ByteArray(COPY_BUFFER_SIZE)
                     while (true) {
@@ -158,7 +172,7 @@ class BlockedDomainsDatabase private constructor(
                 true
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to copy $ASSET_NAME from assets", e)
+            Log.e(TAG, "Failed to extract $ASSET_NAME from assets", e)
             tmpFile.delete()
             false
         }

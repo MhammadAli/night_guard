@@ -18,11 +18,29 @@ object ContentMatchingEngine {
         val sanitized: List<Regex>
     )
 
+    private data class CustomRuleSnapshot(
+        val blockedWords: Set<String>,
+        val blockedPhrases: Set<String>,
+        val whitelistedWords: Set<String>,
+        val whitelistedPhrases: Set<String>
+    )
+
+    private data class CompiledCustomRules(
+        val snapshot: CustomRuleSnapshot,
+        val blockedWordRegexes: List<Regex>,
+        val blockedPhraseRegexes: List<Regex>,
+        val whitelistedWordRegexes: List<Regex>,
+        val whitelistedPhraseRegexes: List<Regex>
+    )
+
     private val defaultAdultPatterns: CompiledKeywordPatterns =
         compilePatterns(DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS)
 
     @Volatile
     private var customKeywordPatterns: CompiledKeywordPatterns = CompiledKeywordPatterns(emptyList(), emptyList())
+
+    @Volatile
+    private var cachedCustomRules: CompiledCustomRules? = null
 
     @Volatile
     var blockedDomainRepository: BlockedDomainRepository? = null
@@ -32,6 +50,9 @@ object ContentMatchingEngine {
     val customUserWhitelistWithoutExtension = CopyOnWriteArraySet<String>()
     val customUserBlockedWebsites = CopyOnWriteArraySet<String>()
     val customUserBlockedKeywords = CopyOnWriteArraySet<String>()
+    val customUserBlockedPhrases = CopyOnWriteArraySet<String>()
+    val customUserWhitelistedKeywords = CopyOnWriteArraySet<String>()
+    val customUserWhitelistedPhrases = CopyOnWriteArraySet<String>()
 
     @Volatile var overrideShoppingBlocking: Boolean? = null
     @Volatile var overrideDatingBlocking: Boolean? = null
@@ -48,6 +69,58 @@ object ContentMatchingEngine {
 
     fun recompileKeywords() {
         customKeywordPatterns = compilePatterns(customUserBlockedKeywords)
+        cachedCustomRules = null
+    }
+
+    fun findBannedDomainCategory(rawDomain: String): BlockCategory? {
+        val repo = blockedDomainRepository ?: return null
+        val normalized = UrlNormalizerEngine.normalizeWebsiteDomain(rawDomain) ?: return null
+        val candidates = UrlNormalizerEngine.extractCandidateStrippedHierarchy(normalized)
+        if (candidates.isEmpty()) return null
+        val mask = repo.findMatchingCategoryMask(candidates, BlockCategory.ALL_MASK)
+        return BlockCategory.firstMatching(mask)
+    }
+
+    fun isBuiltInRestrictedKeyword(rawInput: String): Boolean {
+        val entry = KeywordRuleNormalizer.normalizeInput(rawInput) ?: return false
+        val rawLower = rawInput.trim().lowercase(Locale.ROOT)
+        return DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS.any { builtin ->
+            val bEntry = KeywordRuleNormalizer.normalizeInput(builtin) ?: return@any false
+            bEntry.value == entry.value || builtin.equals(rawLower, ignoreCase = true)
+        }
+    }
+
+    private fun getOrCompileCustomRules(settings: DetoxSettingsRepository?): CompiledCustomRules {
+        val blockedWords = HashSet<String>(customUserBlockedKeywords).apply {
+            settings?.customBlockedKeywords?.let { addAll(it) }
+        }
+        val blockedPhrases = HashSet<String>(customUserBlockedPhrases).apply {
+            settings?.customBlockedPhrases?.let { addAll(it) }
+        }
+        val whitelistedWords = HashSet<String>(customUserWhitelistedKeywords).apply {
+            settings?.userWhitelistedKeywords?.let { addAll(it) }
+        }
+        val whitelistedPhrases = HashSet<String>(customUserWhitelistedPhrases).apply {
+            settings?.userWhitelistedPhrases?.let { addAll(it) }
+        }
+
+        val snapshot = CustomRuleSnapshot(
+            blockedWords = blockedWords,
+            blockedPhrases = blockedPhrases,
+            whitelistedWords = whitelistedWords,
+            whitelistedPhrases = whitelistedPhrases
+        )
+        cachedCustomRules?.let { if (it.snapshot == snapshot) return it }
+
+        val compiled = CompiledCustomRules(
+            snapshot = snapshot,
+            blockedWordRegexes = KeywordRuleNormalizer.buildExactWordRegex(blockedWords),
+            blockedPhraseRegexes = KeywordRuleNormalizer.buildPhraseRegex(blockedPhrases),
+            whitelistedWordRegexes = KeywordRuleNormalizer.buildExactWordRegex(whitelistedWords),
+            whitelistedPhraseRegexes = KeywordRuleNormalizer.buildPhraseRegex(whitelistedPhrases)
+        )
+        cachedCustomRules = compiled
+        return compiled
     }
 
     private fun compilePatterns(keywords: Collection<String>): CompiledKeywordPatterns {
@@ -247,27 +320,35 @@ object ContentMatchingEngine {
             )?.let { return it }
         }
 
-        // Layer 3: Regex & keyword token engine
-        val sanitizedText = sanitizeTextForMatching(decodedText, isWhiteSpaceAllow)
-        if (isAdultEnabled) {
-            matchAgainstPatternSet(
-                patterns = defaultAdultPatterns,
-                decodedText = decodedText,
-                sanitizedText = sanitizedText,
-                candidateDomains = candidateDomains,
-                isWhiteSpaceAllow = isWhiteSpaceAllow
-            )?.let { return it }
-        }
+        // Layer 3: Regex & keyword/phrase token engine
+        val customRules = getOrCompileCustomRules(settings)
+        val phraseText = KeywordRuleNormalizer.stripWhitespaceForPhraseMatch(decodedText)
+        val isKeywordWhitelisted =
+            customRules.whitelistedWordRegexes.any { it.containsMatchIn(decodedText) } ||
+                customRules.whitelistedPhraseRegexes.any { it.containsMatchIn(phraseText) }
 
-        val customPatterns = customKeywordPatterns
-        if (customPatterns.wordBoundary.isNotEmpty()) {
-            matchAgainstPatternSet(
-                patterns = customPatterns,
-                decodedText = decodedText,
-                sanitizedText = sanitizedText,
-                candidateDomains = candidateDomains,
-                isWhiteSpaceAllow = isWhiteSpaceAllow
-            )?.let { return it }
+        if (!isKeywordWhitelisted) {
+            val sanitizedText = sanitizeTextForMatching(decodedText, isWhiteSpaceAllow)
+            if (isAdultEnabled) {
+                matchAgainstPatternSet(
+                    patterns = defaultAdultPatterns,
+                    decodedText = decodedText,
+                    sanitizedText = sanitizedText,
+                    candidateDomains = candidateDomains,
+                    isWhiteSpaceAllow = isWhiteSpaceAllow
+                )?.let { return it }
+            }
+
+            if (customRules.blockedWordRegexes.isNotEmpty()) {
+                findKeywordMatch(decodedText, customRules.blockedWordRegexes)?.let { return it }
+                for (candidate in candidateDomains) {
+                    findKeywordMatch(candidate, customRules.blockedWordRegexes)?.let { return it }
+                }
+            }
+
+            if (customRules.blockedPhraseRegexes.isNotEmpty()) {
+                findKeywordMatch(phraseText, customRules.blockedPhraseRegexes)?.let { return it }
+            }
         }
 
         return ContentMatchResult(shouldBlock = false)
@@ -332,6 +413,9 @@ object ContentMatchingEngine {
         customUserWhitelistWithoutExtension.clear()
         customUserBlockedWebsites.clear()
         customUserBlockedKeywords.clear()
+        customUserBlockedPhrases.clear()
+        customUserWhitelistedKeywords.clear()
+        customUserWhitelistedPhrases.clear()
         overrideShoppingBlocking = null
         overrideDatingBlocking = null
         overrideGamingBlocking = null

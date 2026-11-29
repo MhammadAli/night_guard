@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_guard2/core/theme/night_guard_theme.dart';
@@ -10,6 +11,7 @@ import 'package:night_guard2/presentation/screens/home/widgets/screen_guard_bott
 class _FakeScreenGuardDataSource implements ScreenGuardPlatformDataSource {
   ScreenGuardStatus status;
   bool oemOpened = false;
+  PlatformException? startError;
 
   _FakeScreenGuardDataSource(this.status);
 
@@ -30,6 +32,7 @@ class _FakeScreenGuardDataSource implements ScreenGuardPlatformDataSource {
 
   @override
   Future<bool> startGuard() async {
+    if (startError != null) throw startError!;
     status = status.copyWith(isRunning: true);
     return true;
   }
@@ -97,11 +100,19 @@ void main() {
 
     expect(find.text('Start AI Screen Guard'), findsOneWidget);
     expect(find.text('Silent'), findsOneWidget);
+    expect(find.text('Xiaomi Battery & Autostart Settings'), findsOneWidget);
+
+    // Developer telemetry is hidden until Diagnostics is expanded
+    expect(find.text('Last App: com.android.chrome'), findsNothing);
+    expect(find.text('28ms'), findsNothing);
+
+    await tester.tap(find.text('Diagnostics'));
+    await tester.pumpAndSettle();
+
     expect(find.text('62%'), findsOneWidget);
     expect(find.text('28ms'), findsOneWidget);
     expect(find.text('Last App: com.android.chrome'), findsOneWidget);
     expect(find.text('Last Class: FEMALE_BREAST_EXPOSED'), findsOneWidget);
-    expect(find.text('Xiaomi Battery & Autostart Settings'), findsOneWidget);
 
     await tester.tap(find.text('Start AI Screen Guard'));
     await tester.pumpAndSettle();
@@ -110,6 +121,39 @@ void main() {
     await tester.tap(find.text('Xiaomi Battery & Autostart Settings'));
     await tester.pumpAndSettle();
     expect(ds.oemOpened, isTrue);
+  });
+
+  testWidgets('ScreenGuardBottomSheet shows one-tap permission fix when start fails for missing permission', (tester) async {
+    final ds = _FakeScreenGuardDataSource(
+      const ScreenGuardStatus.initial().copyWith(modelsReady: true),
+    )..startError = PlatformException(
+      code: 'OVERLAY_PERMISSION_REQUIRED',
+      message: 'Overlay permission required',
+    );
+    final cubit = ScreenGuardCubit(dataSource: ds);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(
+      BlocProvider.value(
+        value: cubit,
+        child: MaterialApp(
+          theme: NightGuardTheme.darkTheme,
+          home: const Scaffold(
+            body: ScreenGuardBottomSheet(
+              isSessionActive: false,
+              enableLivePolling: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start AI Screen Guard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Overlay permission required'), findsOneWidget);
+    expect(find.text('Grant Display Over Apps'), findsOneWidget);
   });
 
   test('ScreenGuardStatus.formattedCadence trims trailing .0 and keeps fractional seconds', () {
@@ -157,6 +201,10 @@ void main() {
       expect(find.textContaining('Recent Apps'), findsOneWidget);
       expect(find.textContaining('FLAG_SECURE'), findsOneWidget);
       expect(find.text('7.5s'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Diagnostics'));
+      await tester.tap(find.text('Diagnostics'));
+      await tester.pumpAndSettle();
       expect(find.text('4'), findsOneWidget);
 
       await tester.tap(find.text('Start AI Screen Guard'));

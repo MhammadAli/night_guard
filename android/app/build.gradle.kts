@@ -26,7 +26,7 @@ android {
     }
 
     androidResources {
-        noCompress += "onnx"
+        noCompress += listOf("onnx", "gzip")
     }
 
     val isBundleTask = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }

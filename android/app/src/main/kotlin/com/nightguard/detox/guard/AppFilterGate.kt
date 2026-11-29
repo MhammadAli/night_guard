@@ -4,6 +4,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import com.nightguard.detox.DetoxAccessibilityService
+import com.nightguard.detox.domain.repository.DetoxSettingsRepository
 import com.nightguard.detox.platform.accessibility.BrowserViewIdResolver
 import java.util.Locale
 
@@ -14,7 +15,21 @@ import java.util.Locale
 class AppFilterGate(
     private val foregroundAppDetector: ForegroundAppDetector
 ) {
-    constructor(context: Context) : this(UsageAndAccessibilityDetector(context.applicationContext))
+    private var settings: DetoxSettingsRepository? = null
+
+    constructor(
+        context: Context,
+        settings: DetoxSettingsRepository? = null
+    ) : this(UsageAndAccessibilityDetector(context.applicationContext)) {
+        this.settings = settings
+    }
+
+    constructor(
+        foregroundAppDetector: ForegroundAppDetector,
+        settings: DetoxSettingsRepository?
+    ) : this(foregroundAppDetector) {
+        this.settings = settings
+    }
 
     companion object {
         private val EXCLUDED_EXACT_PACKAGES = setOf(
@@ -164,6 +179,9 @@ class AppFilterGate(
 
     fun currentScanTargetPackage(): String? {
         val pkg = foregroundAppDetector.currentForegroundPackage()
+        if (pkg != null && settings?.userWhitelistedApps?.contains(pkg) == true) {
+            return null
+        }
         return if (shouldScanPackage(pkg)) pkg else null
     }
 }

@@ -20,8 +20,10 @@ class DetoxAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = DetoxPreferences(context)
-        if (!prefs.isScheduled) {
-            Log.d(TAG, "Received alarm but detox is not scheduled. Ignoring.")
+        val hasEnabledSchedule = prefs.isScheduled || prefs.getScheduleWindows().any { it.isEnabled }
+        val hasQuickLock = prefs.quickLockEndTimeMillis > 0L
+        if (!hasEnabledSchedule && !hasQuickLock) {
+            Log.d(TAG, "Received alarm but no detox schedule or quick lock active. Ignoring.")
             return
         }
 
@@ -43,6 +45,9 @@ class DetoxAlarmReceiver : BroadcastReceiver() {
 
                 DetoxScheduler.ACTION_DETOX_END -> {
                     Log.d(TAG, "Detox Session Ended!")
+                    if (prefs.quickLockEndTimeMillis <= System.currentTimeMillis()) {
+                        prefs.quickLockEndTimeMillis = 0L
+                    }
                     prefs.isActive = false
                     DetoxServiceController.stopOverlay(context)
                     DetoxEventStreamHandler.sendEvent("SESSION_ENDED")

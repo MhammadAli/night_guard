@@ -6,7 +6,9 @@ import 'package:night_guard2/domain/entities/content_category.dart';
 import 'package:night_guard2/domain/entities/day_time.dart';
 import 'package:night_guard2/domain/entities/detox_permission.dart';
 import 'package:night_guard2/domain/entities/detox_schedule.dart';
+import 'package:night_guard2/domain/entities/detox_schedule_window.dart';
 import 'package:night_guard2/domain/entities/detox_status.dart';
+import 'package:night_guard2/domain/entities/installed_app.dart';
 import 'package:night_guard2/domain/repositories/detox_repository.dart';
 import 'package:night_guard2/domain/usecases/cancel_detox_schedule.dart';
 import 'package:night_guard2/domain/usecases/get_detox_status.dart';
@@ -53,6 +55,40 @@ class _StubDetoxRepository implements DetoxRepository {
 
   @override
   Stream<DetoxSessionEvent> watchSessionEvents() => const Stream.empty();
+
+  @override
+  Future<void> addCustomDomain({required String listType, required String domain}) async {}
+
+  @override
+  Future<WordRuleSaveResult> addCustomWord({required String listType, required String input}) async =>
+      WordRuleSaveResult(normalized: input, isPhrase: false);
+
+  @override
+  Future<void> completeOnboarding() async {}
+
+  @override
+  Future<List<InstalledApp>> getInstalledApps() async => const [];
+
+  @override
+  Future<void> removeCustomDomain({required String listType, required String domain}) async {}
+
+  @override
+  Future<void> removeCustomWord({required String listType, required String value, required bool isPhrase}) async {}
+
+  @override
+  Future<void> saveScheduleWindows(List<DetoxScheduleWindow> windows) async {}
+
+  @override
+  Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
+
+  @override
+  Future<void> setExtraCategoryEnabled({required String category, required bool enabled}) async {}
+
+  @override
+  Future<void> setNoVpnSafeSearch(bool enabled) async {}
+
+  @override
+  Future<void> startQuickFocus(int durationMinutes) async {}
 }
 
 DetoxCubit _buildCubit(_StubDetoxRepository repo) {

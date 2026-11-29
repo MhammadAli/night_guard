@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.nightguard.detox.MainActivity
 import com.nightguard.detox.data.preferences.DetoxPreferences
+import com.nightguard.detox.platform.enforcement.ProtectionNotificationManager
 
 /**
  * MediaProjection Foreground Service fallback used strictly on Android 9-10 (API 28-29),
@@ -79,7 +80,7 @@ class ScreenGuardService : Service() {
     override fun onCreate() {
         super.onCreate()
         try {
-            createNotificationChannel()
+            ProtectionNotificationManager.ensureChannel(this)
         } catch (t: Throwable) {
             Log.e(TAG, "onCreate error", t)
         }
@@ -87,9 +88,13 @@ class ScreenGuardService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
+            val isStop = intent?.action == ACTION_STOP
+            if (!isStop) {
+                ProtectionNotificationManager.updateScreenGuard(this, true)
+            }
             startForegroundCompat()
 
-            if (intent?.action == ACTION_STOP) {
+            if (isStop) {
                 ScreenGuardController.stop(reason = "")
                 stopSelf()
                 return START_NOT_STICKY
@@ -99,6 +104,7 @@ class ScreenGuardService : Service() {
                 ?: Activity.RESULT_CANCELED
             val resultData = extractParcelableIntent(intent, EXTRA_RESULT_DATA)
             if (resultCode != Activity.RESULT_OK || resultData == null) {
+                ProtectionNotificationManager.updateScreenGuard(this, false)
                 ScreenGuardController.notifyProjectionStartResult(false, "Screen capture permission data was missing.")
                 stopSelf()
                 return START_NOT_STICKY
@@ -124,6 +130,7 @@ class ScreenGuardService : Service() {
             )
         } catch (t: Throwable) {
             Log.e(TAG, "Failed in onStartCommand", t)
+            ProtectionNotificationManager.updateScreenGuard(this, false)
             val message = t.message ?: "Failed to start MediaProjection"
             ScreenGuardController.notifyProjectionStartResult(false, message)
             ScreenGuardController.stop(reason = "Startup failed: $message")
@@ -148,6 +155,9 @@ class ScreenGuardService : Service() {
         } catch (t: Throwable) {
             Log.e(TAG, "onDestroy error", t)
             runCatching { ScreenGuardController.stop() }
+        } finally {
+            ProtectionNotificationManager.updateScreenGuard(this, false)
+            ProtectionNotificationManager.stopForegroundAndRefresh(this)
         }
         super.onDestroy()
     }
@@ -156,11 +166,15 @@ class ScreenGuardService : Service() {
 
     private fun startForegroundCompat() {
         try {
-            val notification = createNotification()
+            val notification = ProtectionNotificationManager.buildNotification(this)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                startForeground(
+                    ProtectionNotificationManager.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
             } else {
-                startForeground(NOTIFICATION_ID, notification)
+                startForeground(ProtectionNotificationManager.NOTIFICATION_ID, notification)
             }
         } catch (t: Throwable) {
             Log.e(TAG, "startForegroundCompat failed", t)

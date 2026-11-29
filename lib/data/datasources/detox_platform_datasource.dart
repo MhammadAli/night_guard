@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import '../../domain/entities/content_category.dart';
 import '../../domain/entities/detox_permission.dart';
+import '../../domain/entities/detox_schedule_window.dart';
 
 /// Platform abstraction for communicating with native Android detox services.
 abstract interface class DetoxPlatformDataSource {
@@ -15,13 +16,55 @@ abstract interface class DetoxPlatformDataSource {
     required int endMinute,
   });
 
+  Future<bool> saveScheduleWindows(List<DetoxScheduleWindow> windows);
+
+  Future<bool> startQuickFocus(int durationMinutes);
+
   Future<bool> cancelDetox();
+
+  Future<bool> completeOnboarding();
 
   Future<void> requestPermission(DetoxPermission permission);
 
   Future<bool> setCategoryBlocking({
     required ContentCategory category,
     required bool enabled,
+  });
+
+  Future<bool> setNoVpnSafeSearch(bool enabled);
+
+  Future<bool> setExtraCategoryBlocking({
+    required String category,
+    required bool enabled,
+  });
+
+  Future<List<Map<Object?, Object?>>> getInstalledApps();
+
+  Future<bool> addCustomDomain({
+    required String listType,
+    required String domain,
+  });
+
+  Future<bool> removeCustomDomain({
+    required String listType,
+    required String domain,
+  });
+
+  Future<Map<Object?, Object?>> addCustomWord({
+    required String listType,
+    required String input,
+  });
+
+  Future<bool> removeCustomWord({
+    required String listType,
+    required String value,
+    required bool isPhrase,
+  });
+
+  Future<bool> setAppRule({
+    required String listType,
+    required String packageName,
+    required bool add,
   });
 }
 
@@ -72,8 +115,32 @@ class MethodChannelDetoxDataSource implements DetoxPlatformDataSource {
   }
 
   @override
+  Future<bool> saveScheduleWindows(List<DetoxScheduleWindow> windows) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'saveScheduleWindows',
+      {'windows': windows.map((w) => w.toMap()).toList()},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> startQuickFocus(int durationMinutes) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'startQuickFocus',
+      {'durationMinutes': durationMinutes},
+    );
+    return result ?? false;
+  }
+
+  @override
   Future<bool> cancelDetox() async {
     final result = await _methodChannel.invokeMethod<bool>('cancelDetox');
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> completeOnboarding() async {
+    final result = await _methodChannel.invokeMethod<bool>('completeOnboarding');
     return result ?? false;
   }
 
@@ -98,6 +165,100 @@ class MethodChannelDetoxDataSource implements DetoxPlatformDataSource {
       'setCategoryBlocking',
       {'category': category.name, 'enabled': enabled},
     );
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> setNoVpnSafeSearch(bool enabled) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'setNoVpnSafeSearch',
+      {'enabled': enabled},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> setExtraCategoryBlocking({
+    required String category,
+    required bool enabled,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'setExtraCategoryBlocking',
+      {'category': category, 'enabled': enabled},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<List<Map<Object?, Object?>>> getInstalledApps() async {
+    final raw = await _methodChannel.invokeMethod<List<Object?>>(
+      'getInstalledApps',
+    );
+    if (raw == null) return const [];
+    return raw.whereType<Map<Object?, Object?>>().toList();
+  }
+
+  @override
+  Future<bool> addCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>('addCustomDomain', {
+      'listType': listType,
+      'domain': domain,
+    });
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> removeCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'removeCustomDomain',
+      {'listType': listType, 'domain': domain},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<Map<Object?, Object?>> addCustomWord({
+    required String listType,
+    required String input,
+  }) async {
+    final result = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+      'addCustomWord',
+      {'listType': listType, 'input': input},
+    );
+    return result ?? const {};
+  }
+
+  @override
+  Future<bool> removeCustomWord({
+    required String listType,
+    required String value,
+    required bool isPhrase,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>('removeCustomWord', {
+      'listType': listType,
+      'value': value,
+      'isPhrase': isPhrase,
+    });
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> setAppRule({
+    required String listType,
+    required String packageName,
+    required bool add,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>('setAppRule', {
+      'listType': listType,
+      'packageName': packageName,
+      'add': add,
+    });
     return result ?? false;
   }
 }

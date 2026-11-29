@@ -26,8 +26,10 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val prefs = DetoxPreferences(context)
-        if (prefs.isScheduled) {
-            Log.d(TAG, "Detox is scheduled. Rescheduling alarms after boot/update.")
+        val hasEnabledSchedule = prefs.isScheduled || prefs.getScheduleWindows().any { it.isEnabled }
+        val hasActiveQuickLock = prefs.quickLockEndTimeMillis > System.currentTimeMillis()
+        if (hasEnabledSchedule || hasActiveQuickLock) {
+            Log.d(TAG, "Detox schedule/lock present. Rescheduling alarms after boot/update.")
             DetoxScheduler(context).schedule()
 
             if (prefs.isActive) {

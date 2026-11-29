@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
+import com.nightguard.detox.platform.enforcement.ProtectionNotificationManager
 import com.nightguard.detox.platform.overlay.OverlayTimerController
 
 class DetoxOverlayService : Service() {
@@ -58,15 +59,17 @@ class DetoxOverlayService : Service() {
                     }
                 }
             )
-            createNotificationChannel()
+            ProtectionNotificationManager.ensureChannel(this)
+            ProtectionNotificationManager.updateOverlay(this, active = true, isSession = false)
+            val notification = ProtectionNotificationManager.buildNotification(this)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
-                    NOTIFICATION_ID,
-                    createNotification(),
+                    ProtectionNotificationManager.NOTIFICATION_ID,
+                    notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
             } else {
-                startForeground(NOTIFICATION_ID, createNotification())
+                startForeground(ProtectionNotificationManager.NOTIFICATION_ID, notification)
             }
         } catch (t: Throwable) {
             Log.e(TAG, "onCreate failed", t)
@@ -89,6 +92,7 @@ class DetoxOverlayService : Service() {
                 isPenaltyMode = true
                 penaltyEndTime = System.currentTimeMillis() + PENALTY_DURATION_MS
             }
+            ProtectionNotificationManager.updateOverlay(this, active = true, isSession = !isPenaltyMode)
 
             if (!isRunning) {
                 isRunning = true
@@ -167,7 +171,6 @@ class DetoxOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         Log.d(TAG, "onDestroy")
         isRunning = false
         try {
@@ -186,7 +189,11 @@ class DetoxOverlayService : Service() {
             }
         } catch (t: Throwable) {
             Log.e(TAG, "onDestroy error", t)
+        } finally {
+            ProtectionNotificationManager.updateOverlay(this, active = false, isSession = false)
+            ProtectionNotificationManager.stopForegroundAndRefresh(this)
         }
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

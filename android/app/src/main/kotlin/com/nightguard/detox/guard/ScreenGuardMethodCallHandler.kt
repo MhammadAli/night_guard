@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.nightguard.detox.DetoxAccessibilityService
 import com.nightguard.detox.data.preferences.DetoxPreferences
+import com.nightguard.detox.domain.model.DetoxScheduleEvaluator
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
 import com.nightguard.detox.platform.permission.SystemPermissionManager
 import io.flutter.plugin.common.MethodCall
@@ -202,8 +203,15 @@ class ScreenGuardMethodCallHandler(
     }
 
     private fun reconcileStaleActiveState() {
-        val config = prefs.getScheduleConfig()
-        if (config.isScheduled && config.isActive && !config.isWithinActiveWindow(Calendar.getInstance())) {
+        if (!prefs.isActive) return
+        val now = Calendar.getInstance()
+        val activeEnd = DetoxScheduleEvaluator.activeEndMillis(
+            windows = prefs.getScheduleWindows(),
+            quickLockEndMillis = prefs.quickLockEndTimeMillis,
+            now = now
+        )
+        if (activeEnd == null) {
+            prefs.quickLockEndTimeMillis = 0L
             prefs.isActive = false
             DetoxServiceController.stopOverlay(activity)
         }

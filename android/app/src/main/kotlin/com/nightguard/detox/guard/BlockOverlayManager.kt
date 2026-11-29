@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.nightguard.detox.DetoxAccessibilityService
+import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.platform.accessibility.BrowserViewIdResolver
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
 
@@ -18,10 +19,13 @@ class BlockOverlayManager(
 ) : OverlayBlocker {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val prefs = DetoxPreferences(context.applicationContext)
 
     override fun triggerBlock(result: Tier2Result, foregroundPackage: String?) {
         val label = result.topLabel?.replace('_', ' ')?.lowercase() ?: "explicit content"
         val message = "Explicit visual content ($label) was detected and blocked on screen."
+
+        runCatching { prefs.recordBlockEvent() }
 
         mainHandler.post {
             try {

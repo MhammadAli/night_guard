@@ -84,6 +84,9 @@ class BrowserContentInspector(
             }
 
             if (BrowserViewIdResolver.isSupportedSocialMedia(packageName)) {
+                if (settings.userWhitelistedApps.contains(packageName)) {
+                    return
+                }
                 val extractedTexts = mutableListOf<String>()
                 collectNodeTexts(rootNode, extractedTexts, MAX_COLLECTED_TEXTS)
                 if (extractedTexts.isNotEmpty()) {

@@ -55,7 +55,13 @@ class ScreenGuardCubit extends Cubit<ScreenGuardState> {
       }
     } catch (e) {
       if (!isClosed) {
-        emit(state.copyWith(isBusy: false, errorMessage: _formatError(e)));
+        emit(
+          state.copyWith(
+            isBusy: false,
+            errorMessage: _formatError(e),
+            errorCode: e is PlatformException ? e.code : null,
+          ),
+        );
       }
     }
   }

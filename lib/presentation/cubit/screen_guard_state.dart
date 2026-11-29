@@ -6,12 +6,14 @@ class ScreenGuardState {
   final bool isLoading;
   final bool isBusy;
   final String? errorMessage;
+  final String? errorCode;
 
   const ScreenGuardState({
     this.status = const ScreenGuardStatus.initial(),
     this.isLoading = true,
     this.isBusy = false,
     this.errorMessage,
+    this.errorCode,
   });
 
   ScreenGuardState copyWith({
@@ -19,6 +21,7 @@ class ScreenGuardState {
     bool? isLoading,
     bool? isBusy,
     String? errorMessage,
+    String? errorCode,
     bool clearError = false,
   }) {
     return ScreenGuardState(
@@ -26,6 +29,7 @@ class ScreenGuardState {
       isLoading: isLoading ?? this.isLoading,
       isBusy: isBusy ?? this.isBusy,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      errorCode: clearError ? null : (errorCode ?? this.errorCode),
     );
   }
 
@@ -36,9 +40,11 @@ class ScreenGuardState {
         other.status == status &&
         other.isLoading == isLoading &&
         other.isBusy == isBusy &&
-        other.errorMessage == errorMessage;
+        other.errorMessage == errorMessage &&
+        other.errorCode == errorCode;
   }
 
   @override
-  int get hashCode => Object.hash(status, isLoading, isBusy, errorMessage);
+  int get hashCode =>
+      Object.hash(status, isLoading, isBusy, errorMessage, errorCode);
 }

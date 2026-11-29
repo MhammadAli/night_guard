@@ -40,6 +40,7 @@ class DetoxAccessibilityService : AccessibilityService() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
     private val antiTamperGuard = AntiTamperGuard()
+    private lateinit var prefs: DetoxPreferences
     private lateinit var browserContentInspector: BrowserContentInspector
     private var lastTriggerTime = 0L
 
@@ -47,13 +48,15 @@ class DetoxAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         try {
             instance = this
+            prefs = DetoxPreferences(applicationContext)
+            prefs.ensureProtectionStarted()
 
             val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
             ContentMatchingEngine.blockedDomainRepository = blockedDb
 
             browserContentInspector = BrowserContentInspector(
                 context = applicationContext,
-                settings = DetoxPreferences(applicationContext),
+                settings = prefs,
                 scope = serviceScope,
                 onPreviewBlocked = {
                     runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
@@ -105,6 +108,17 @@ class DetoxAccessibilityService : AccessibilityService() {
                 if (changed) {
                     ScreenGuardController.notifyForegroundAppChanged(eventPkg)
                 }
+            }
+
+            if (::prefs.isInitialized &&
+                !isDoingSettingPermissionRequest &&
+                !eventPkg.isNullOrEmpty() &&
+                eventPkg != packageName &&
+                !isIgnoredWindowPackage(eventPkg) &&
+                prefs.userBlockedApps.contains(eventPkg)
+            ) {
+                enforceBlockedApp(eventPkg)
+                return
             }
 
             val checkTamper = !isDoingSettingPermissionRequest &&
@@ -209,9 +223,34 @@ class DetoxAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun enforceBlockedApp(blockedPkg: String) {
+        try {
+            val now = System.currentTimeMillis()
+            if (now - lastTriggerTime < 900L) return
+            lastTriggerTime = now
+
+            Log.w(TAG, "Blocked user-blacklisted app: $blockedPkg")
+            if (::prefs.isInitialized) {
+                prefs.recordBlockEvent(now)
+            }
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            DetoxServiceController.navigateToHome(this, clearTask = false)
+            DetoxServiceController.startPenaltyOverlay(
+                context = this,
+                title = "App Blocked",
+                message = "Access to this app is restricted by your personal blocklist."
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "enforceBlockedApp error", t)
+        }
+    }
+
     private fun triggerUrlBlock(result: ContentMatchResult) {
         try {
             Log.w(TAG, "URL/Content blocked: ${result.category} - ${result.matchedTerm}")
+            if (::prefs.isInitialized) {
+                prefs.recordBlockEvent()
+            }
             performGlobalAction(GLOBAL_ACTION_BACK)
             DetoxServiceController.startPenaltyOverlay(
                 context = this,

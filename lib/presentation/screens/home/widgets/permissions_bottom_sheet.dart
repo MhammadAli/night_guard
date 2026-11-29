@@ -5,6 +5,7 @@ import '../../../../core/widgets/status_pill.dart';
 import '../../../../domain/entities/detox_permission.dart';
 import '../../../cubit/detox_cubit.dart';
 import '../../../cubit/detox_state.dart';
+import '../../onboarding/onboarding_screen.dart';
 import 'permission_tile.dart';
 
 /// Interactive modal sheet guiding the user through required Android permissions.
@@ -94,6 +95,27 @@ class PermissionsBottomSheet extends StatelessWidget {
                         onRequest: () => cubit.requestPermission(permission),
                       );
                     },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const OnboardingScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.checklist_rounded, size: 18),
+                  label: const Text('Guided Setup & OEM Checklist'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: NightGuardColors.gold,
+                    side: BorderSide(
+                      color: NightGuardColors.gold.withValues(alpha: 0.45),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                 ),
               ],

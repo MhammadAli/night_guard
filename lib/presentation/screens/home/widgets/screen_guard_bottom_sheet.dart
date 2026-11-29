@@ -5,9 +5,11 @@ import '../../../../core/theme/night_guard_colors.dart';
 import '../../../../core/widgets/info_banner.dart';
 import '../../../../core/widgets/status_pill.dart';
 import '../../../../core/widgets/surface_card.dart';
+import '../../../../domain/entities/detox_permission.dart';
 import '../../../cubit/detox_cubit.dart';
 import '../../../cubit/screen_guard_cubit.dart';
 import '../../../cubit/screen_guard_state.dart';
+import 'permissions_bottom_sheet.dart';
 
 /// Modal sheet for controlling the native AI Screen Guard, strict mode, and OEM battery settings.
 class ScreenGuardBottomSheet extends StatefulWidget {
@@ -63,6 +65,7 @@ class ScreenGuardBottomSheet extends StatefulWidget {
 
 class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
   Timer? _pollTimer;
+  bool _showDiagnostics = false;
 
   @override
   void initState() {
@@ -205,6 +208,25 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                     accentColor: NightGuardColors.crimson,
                     isAlert: true,
                   ),
+                  if (_permissionFixLabel(state.errorCode) != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _handlePermissionFix(
+                        context,
+                        state.errorCode!,
+                        detoxCubit,
+                      ),
+                      icon: const Icon(Icons.build_circle_outlined, size: 18),
+                      label: Text(_permissionFixLabel(state.errorCode)!),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: NightGuardColors.amber,
+                        side: BorderSide(
+                          color: NightGuardColors.amber.withValues(alpha: 0.45),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -303,53 +325,101 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                             value: status.formattedCadence,
                           ),
                           _MetricItem(
-                            label: 'Captured',
-                            value: '${status.framesCaptured}',
-                          ),
-                          _MetricItem(
-                            label: 'Evaluated',
-                            value: '${status.framesEvaluated}',
-                          ),
-                          _MetricItem(
-                            label: 'Secure Skipped',
-                            value: '${status.framesSkippedSecure}',
-                          ),
-                          _MetricItem(
-                            label: 'Last Score',
-                            value:
-                                '${(status.lastMaxScore * 100).toStringAsFixed(0)}%',
-                          ),
-                          _MetricItem(
-                            label: 'Inference',
-                            value: '${status.lastInferenceMs}ms',
-                          ),
-                          _MetricItem(
-                            label: 'Model RAM',
-                            value: status.modelLoaded ? 'Warm' : 'Idle',
-                          ),
-                          _MetricItem(
                             label: 'Blocked',
                             value: '${status.blocksTriggered}',
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Last App: ${status.lastForegroundApp.isEmpty ? 'Waiting for browser/social app...' : status.lastForegroundApp}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: NightGuardColors.textSecondary,
-                        ),
-                      ),
-                      if (status.lastTopLabel.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Last Class: ${status.lastTopLabel}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: NightGuardColors.gold,
+                      const SizedBox(height: 12),
+                      InkWell(
+                        onTap: () {
+                          setState(() {
+                            _showDiagnostics = !_showDiagnostics;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.analytics_outlined,
+                                size: 16,
+                                color: NightGuardColors.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'Diagnostics',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: NightGuardColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                _showDiagnostics
+                                    ? Icons.expand_less_rounded
+                                    : Icons.expand_more_rounded,
+                                size: 20,
+                                color: NightGuardColors.textSecondary,
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      if (_showDiagnostics) ...[
+                        const Divider(height: 16),
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 10,
+                          children: [
+                            _MetricItem(
+                              label: 'Captured',
+                              value: '${status.framesCaptured}',
+                            ),
+                            _MetricItem(
+                              label: 'Evaluated',
+                              value: '${status.framesEvaluated}',
+                            ),
+                            _MetricItem(
+                              label: 'Secure Skipped',
+                              value: '${status.framesSkippedSecure}',
+                            ),
+                            _MetricItem(
+                              label: 'Last Score',
+                              value:
+                                  '${(status.lastMaxScore * 100).toStringAsFixed(0)}%',
+                            ),
+                            _MetricItem(
+                              label: 'Inference',
+                              value: '${status.lastInferenceMs}ms',
+                            ),
+                            _MetricItem(
+                              label: 'Model RAM',
+                              value: status.modelLoaded ? 'Warm' : 'Idle',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Last App: ${status.lastForegroundApp.isEmpty ? 'Waiting for browser/social app...' : status.lastForegroundApp}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: NightGuardColors.textSecondary,
+                          ),
+                        ),
+                        if (status.lastTopLabel.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Last Class: ${status.lastTopLabel}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: NightGuardColors.gold,
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -375,6 +445,35 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
         );
       },
     );
+  }
+
+  String? _permissionFixLabel(String? errorCode) {
+    return switch (errorCode) {
+      'OVERLAY_PERMISSION_REQUIRED' => 'Grant Display Over Apps',
+      'ACCESSIBILITY_PERMISSION_REQUIRED' => 'Enable Accessibility Service',
+      'FOREGROUND_DETECTOR_REQUIRED' => 'Open Protection Setup',
+      _ => null,
+    };
+  }
+
+  void _handlePermissionFix(
+    BuildContext context,
+    String errorCode,
+    DetoxCubit? detoxCubit,
+  ) {
+    if (errorCode == 'OVERLAY_PERMISSION_REQUIRED' && detoxCubit != null) {
+      detoxCubit.requestPermission(DetoxPermission.overlay);
+      return;
+    }
+    if (errorCode == 'ACCESSIBILITY_PERMISSION_REQUIRED' &&
+        detoxCubit != null) {
+      detoxCubit.requestPermission(DetoxPermission.accessibility);
+      return;
+    }
+    if (detoxCubit != null) {
+      Navigator.pop(context);
+      PermissionsBottomSheet.show(context);
+    }
   }
 }
 

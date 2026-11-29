@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/entities/content_category.dart';
 import '../../domain/entities/day_time.dart';
 import '../../domain/entities/detox_permission.dart';
+import '../../domain/entities/detox_schedule_window.dart';
 import '../../domain/entities/detox_status.dart';
+import '../../domain/entities/installed_app.dart';
 import '../../domain/exceptions/detox_exception.dart';
 import '../../domain/repositories/detox_repository.dart';
 import '../../domain/usecases/cancel_detox_schedule.dart';
@@ -22,6 +24,7 @@ class DetoxCubit extends Cubit<DetoxState> {
   final RequestDetoxPermission _requestDetoxPermission;
   final ToggleContentCategory _toggleContentCategory;
   final WatchDetoxEvents _watchDetoxEvents;
+  final DetoxRepository? repository;
 
   StreamSubscription<DetoxSessionEvent>? _eventSubscription;
 
@@ -32,6 +35,7 @@ class DetoxCubit extends Cubit<DetoxState> {
     required this._requestDetoxPermission,
     required this._toggleContentCategory,
     required this._watchDetoxEvents,
+    this.repository,
   }) : super(const DetoxState()) {
     loadInitialStatus();
     _eventSubscription = _watchDetoxEvents().listen((_) => refresh());
@@ -64,6 +68,156 @@ class DetoxCubit extends Cubit<DetoxState> {
         isCurrentlyActive: state.status.schedule.isActive,
       ),
     );
+  }
+
+  Future<bool> saveScheduleWindows(List<DetoxScheduleWindow> windows) {
+    final repo = repository;
+    if (repo == null) return Future.value(false);
+    if (state.status.schedule.isActive) {
+      emit(
+        state.copyWith(
+          errorMessage: 'Cannot modify schedule during an active session.',
+        ),
+      );
+      return Future.value(false);
+    }
+    return _runScheduleMutation(() async {
+      await repo.saveScheduleWindows(windows);
+      return _getDetoxStatus();
+    });
+  }
+
+  Future<bool> startQuickFocus(int durationMinutes) {
+    final repo = repository;
+    if (repo == null) return Future.value(false);
+    return _runScheduleMutation(() async {
+      await repo.startQuickFocus(durationMinutes);
+      return _getDetoxStatus();
+    });
+  }
+
+  Future<void> completeOnboarding() async {
+    final repo = repository;
+    if (repo == null) return;
+    try {
+      await repo.completeOnboarding();
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
+    }
+  }
+
+  Future<void> setNoVpnSafeSearch(bool enabled) async {
+    final repo = repository;
+    if (repo == null) return;
+    try {
+      await repo.setNoVpnSafeSearch(enabled);
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
+    }
+  }
+
+  Future<void> setExtraCategory(String category, bool enabled) async {
+    final repo = repository;
+    if (repo == null) return;
+    try {
+      await repo.setExtraCategoryEnabled(category: category, enabled: enabled);
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
+    }
+  }
+
+  Future<List<InstalledApp>> getInstalledApps() async {
+    final repo = repository;
+    if (repo == null) return const [];
+    return repo.getInstalledApps();
+  }
+
+  Future<String?> addCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    final repo = repository;
+    if (repo == null) return 'Repository unavailable.';
+    try {
+      await repo.addCustomDomain(listType: listType, domain: domain);
+      await refresh();
+      return null;
+    } catch (e) {
+      return _formatError(e);
+    }
+  }
+
+  Future<String?> removeCustomDomain({
+    required String listType,
+    required String domain,
+  }) async {
+    final repo = repository;
+    if (repo == null) return 'Repository unavailable.';
+    try {
+      await repo.removeCustomDomain(listType: listType, domain: domain);
+      await refresh();
+      return null;
+    } catch (e) {
+      return _formatError(e);
+    }
+  }
+
+  Future<({WordRuleSaveResult? result, String? error})> addCustomWord({
+    required String listType,
+    required String input,
+  }) async {
+    final repo = repository;
+    if (repo == null) return (result: null, error: 'Repository unavailable.');
+    try {
+      final saved = await repo.addCustomWord(listType: listType, input: input);
+      await refresh();
+      return (result: saved, error: null);
+    } catch (e) {
+      return (result: null, error: _formatError(e));
+    }
+  }
+
+  Future<String?> removeCustomWord({
+    required String listType,
+    required String value,
+    required bool isPhrase,
+  }) async {
+    final repo = repository;
+    if (repo == null) return 'Repository unavailable.';
+    try {
+      await repo.removeCustomWord(
+        listType: listType,
+        value: value,
+        isPhrase: isPhrase,
+      );
+      await refresh();
+      return null;
+    } catch (e) {
+      return _formatError(e);
+    }
+  }
+
+  Future<String?> setAppRule({
+    required String listType,
+    required String packageName,
+    required bool add,
+  }) async {
+    final repo = repository;
+    if (repo == null) return 'Repository unavailable.';
+    try {
+      await repo.setAppRule(
+        listType: listType,
+        packageName: packageName,
+        add: add,
+      );
+      await refresh();
+      return null;
+    } catch (e) {
+      return _formatError(e);
+    }
   }
 
   Future<bool> cancelSchedule() {
