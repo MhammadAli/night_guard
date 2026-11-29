@@ -1,10 +1,38 @@
 package com.nightguard.detox.platform.accessibility
 
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
 
 class AntiTamperGuard {
+
+    companion object {
+        private const val TAG = "AntiTamperGuard"
+        private val SENSITIVE_EXACT_PACKAGES = setOf(
+            AntiTamperRules.PKG_SETTINGS,
+            AntiTamperRules.PKG_GOOGLE_INSTALLER,
+            AntiTamperRules.PKG_ANDROID_INSTALLER,
+            "com.android.vending",
+            "com.android.systemui",
+            "com.miui.securitycenter",
+            "com.miui.securitycore",
+            "com.samsung.android.lool",
+            "com.huawei.systemmanager",
+            "com.huawei.appmarket",
+            "com.coloros.systemclone"
+        )
+    }
+
+    fun isTamperRelevantPackage(packageName: String?, className: String? = null): Boolean {
+        val pkg = packageName?.trim()?.lowercase(Locale.ROOT) ?: ""
+        if (pkg in SENSITIVE_EXACT_PACKAGES || pkg.contains("launcher")) {
+            return true
+        }
+        val cls = className ?: ""
+        return cls.contains("UserSwitchDialog", ignoreCase = true) ||
+            cls.contains("DesktopSettingsActivity", ignoreCase = true)
+    }
 
     fun evaluateTamperAttempt(
         event: AccessibilityEvent,
@@ -13,16 +41,22 @@ class AntiTamperGuard {
         isDoingPermissionRequest: Boolean
     ): String? {
         if (isDoingPermissionRequest) return null
+        return try {
+            val packageName = event.packageName?.toString()?.lowercase(Locale.ROOT) ?: ""
+            val className = event.className?.toString() ?: ""
+            if (!isTamperRelevantPackage(packageName, className)) return null
 
-        val packageName = event.packageName?.toString()?.lowercase(Locale.ROOT) ?: ""
-        val className = event.className?.toString() ?: ""
-        val screenText = event.text.joinToString(" ") { it?.toString() ?: "" }.lowercase(Locale.ROOT)
-        val eventType = event.eventType
+            val screenText = event.text.joinToString(" ") { it?.toString() ?: "" }.lowercase(Locale.ROOT)
+            val eventType = event.eventType
 
-        return checkSettingsVectors(packageName, className, screenText, eventType, rootNode, sourceNode)
-            ?: checkInstallerAndStoreVectors(packageName, className, screenText, rootNode)
-            ?: checkSystemAndLauncherVectors(packageName, className, screenText, rootNode)
-            ?: checkOemManagerVectors(packageName, className, screenText, rootNode)
+            checkSettingsVectors(packageName, className, screenText, eventType, rootNode, sourceNode)
+                ?: checkInstallerAndStoreVectors(packageName, className, screenText, rootNode)
+                ?: checkSystemAndLauncherVectors(packageName, className, screenText, rootNode)
+                ?: checkOemManagerVectors(packageName, className, screenText, rootNode)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Tamper evaluation error", t)
+            null
+        }
     }
 
     private fun checkSettingsVectors(
@@ -157,7 +191,8 @@ class AntiTamperGuard {
     ): String? {
         if (className == "com.android.systemui.user.ui.dialog.UserSwitchDialog" ||
             className.contains("UserSwitchDialog", ignoreCase = true) ||
-            hasViewId(rootNode, "com.android.systemui:id/multi_user_switch")
+            (packageName == "com.android.systemui" &&
+                hasViewId(rootNode, "com.android.systemui:id/multi_user_switch"))
         ) {
             return "Switching user profiles is restricted by Night Guard."
         }

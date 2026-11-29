@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.nightguard.detox.DetoxAccessibilityService
 import com.nightguard.detox.platform.accessibility.BrowserViewIdResolver
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
@@ -23,22 +24,26 @@ class BlockOverlayManager(
         val message = "Explicit visual content ($label) was detected and blocked on screen."
 
         mainHandler.post {
-            val accessibility = DetoxAccessibilityService.instance
-            val isBrowser = foregroundPackage != null &&
-                BrowserViewIdResolver.isSupportedBrowser(foregroundPackage)
+            try {
+                val accessibility = DetoxAccessibilityService.instance
+                val isBrowser = foregroundPackage != null &&
+                    BrowserViewIdResolver.isSupportedBrowser(foregroundPackage)
 
-            if (accessibility != null) {
-                accessibility.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            }
-            if (accessibility == null || !isBrowser) {
-                DetoxServiceController.navigateToHome(context, clearTask = false)
-            }
+                if (accessibility != null) {
+                    accessibility.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                }
+                if (accessibility == null || !isBrowser) {
+                    DetoxServiceController.navigateToHome(context, clearTask = false)
+                }
 
-            DetoxServiceController.startPenaltyOverlay(
-                context = context,
-                message = message,
-                title = "NSFW Screen Blocked"
-            )
+                DetoxServiceController.startPenaltyOverlay(
+                    context = context,
+                    message = message,
+                    title = "NSFW Screen Blocked"
+                )
+            } catch (t: Throwable) {
+                Log.e("BlockOverlayManager", "Failed to trigger block overlay", t)
+            }
         }
     }
 }

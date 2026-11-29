@@ -45,105 +45,140 @@ class DetoxAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        instance = this
+        try {
+            instance = this
 
-        val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
-        ContentMatchingEngine.blockedDomainRepository = blockedDb
+            val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
+            ContentMatchingEngine.blockedDomainRepository = blockedDb
 
-        browserContentInspector = BrowserContentInspector(
-            context = applicationContext,
-            settings = DetoxPreferences(applicationContext),
-            scope = serviceScope,
-            onPreviewBlocked = { performGlobalAction(GLOBAL_ACTION_BACK) },
-            onContentBlocked = ::triggerUrlBlock
-        )
-        Log.d(TAG, "DetoxAccessibilityService connected")
+            browserContentInspector = BrowserContentInspector(
+                context = applicationContext,
+                settings = DetoxPreferences(applicationContext),
+                scope = serviceScope,
+                onPreviewBlocked = {
+                    runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
+                },
+                onContentBlocked = ::triggerUrlBlock
+            )
+            Log.d(TAG, "DetoxAccessibilityService connected")
 
-        serviceScope.launch(Dispatchers.IO) {
-            val ready = blockedDb.ensureInitialized() != null
-            Log.d(TAG, "SQLite blocklist ready=$ready")
-        }
+            serviceScope.launch(Dispatchers.IO) {
+                runCatching {
+                    val ready = blockedDb.ensureInitialized() != null
+                    Log.d(TAG, "SQLite blocklist ready=$ready")
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to initialize SQLite blocklist", err)
+                }
+            }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            DetoxPreferences(applicationContext).isScreenGuardEnabled &&
-            Settings.canDrawOverlays(applicationContext) &&
-            ModelAssetStager.areModelsBundled(applicationContext)
-        ) {
-            ScreenGuardController.startAccessibilityMode(applicationContext)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                DetoxPreferences(applicationContext).isScreenGuardEnabled &&
+                Settings.canDrawOverlays(applicationContext) &&
+                ModelAssetStager.areModelsBundled(applicationContext)
+            ) {
+                ScreenGuardController.startAccessibilityMode(applicationContext)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onServiceConnected error", t)
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        try {
+            val eventType = event.eventType
+            if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+                eventType != AccessibilityEvent.TYPE_VIEW_FOCUSED
+            ) {
+                return
+            }
 
-        val eventType = event.eventType
-        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-            eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
-            eventType != AccessibilityEvent.TYPE_VIEW_FOCUSED
-        ) {
-            return
-        }
-
-        val rootNode = rootInActiveWindow
-        val sourceNode = event.source
-
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val eventPkg = event.packageName?.toString()?.trim()
-            if (!eventPkg.isNullOrEmpty() && !isIgnoredWindowPackage(eventPkg)) {
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                !eventPkg.isNullOrEmpty() &&
+                !isIgnoredWindowPackage(eventPkg)
+            ) {
                 val changed = currentForegroundPackage != eventPkg
                 currentForegroundPackage = eventPkg
                 if (changed) {
                     ScreenGuardController.notifyForegroundAppChanged(eventPkg)
                 }
             }
-        }
 
-        val tamperMessage = antiTamperGuard.evaluateTamperAttempt(
-            event = event,
-            rootNode = rootNode,
-            sourceNode = sourceNode,
-            isDoingPermissionRequest = isDoingSettingPermissionRequest
-        )
-        if (tamperMessage != null) {
-            enforceTamperBlock(tamperMessage)
-            return
-        }
+            val checkTamper = !isDoingSettingPermissionRequest &&
+                antiTamperGuard.isTamperRelevantPackage(eventPkg, event.className?.toString())
+            val checkBrowser = ::browserContentInspector.isInitialized &&
+                browserContentInspector.shouldInspectEvent(eventType, eventPkg)
 
-        if (rootNode != null && ::browserContentInspector.isInitialized) {
-            browserContentInspector.inspect(event, rootNode, windows)
+            if (!checkTamper && !checkBrowser) {
+                return
+            }
+
+            val rootNode = runCatching { rootInActiveWindow }.getOrNull()
+            if (checkTamper) {
+                val sourceNode = runCatching { event.source }.getOrNull()
+                val tamperMessage = antiTamperGuard.evaluateTamperAttempt(
+                    event = event,
+                    rootNode = rootNode,
+                    sourceNode = sourceNode,
+                    isDoingPermissionRequest = isDoingSettingPermissionRequest
+                )
+                if (tamperMessage != null) {
+                    enforceTamperBlock(tamperMessage)
+                    return
+                }
+            }
+
+            if (checkBrowser && rootNode != null) {
+                browserContentInspector.inspect(event, rootNode) {
+                    runCatching { windows }.getOrNull()
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onAccessibilityEvent error", t)
         }
     }
 
     fun lockScreenIfSupported() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "lockScreenIfSupported error", t)
         }
     }
 
     fun resolveActiveAppPackage(): String? {
-        val windowList = runCatching { windows }.getOrNull().orEmpty()
-        val focusedAppPkg = windowList
-            .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }
-            ?.root?.packageName?.toString()?.trim()
-        if (!focusedAppPkg.isNullOrEmpty() && !isIgnoredWindowPackage(focusedAppPkg)) {
-            return focusedAppPkg
-        }
-
-        for (window in windowList) {
-            if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
-            val pkg = window.root?.packageName?.toString()?.trim()
-            if (!pkg.isNullOrEmpty() && !isIgnoredWindowPackage(pkg)) {
-                return pkg
+        return try {
+            val windowList = runCatching { windows }.getOrNull().orEmpty()
+            val focusedAppPkg = windowList
+                .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }
+                ?.root?.packageName?.toString()?.trim()
+            if (!focusedAppPkg.isNullOrEmpty() && !isIgnoredWindowPackage(focusedAppPkg)) {
+                return focusedAppPkg
             }
-        }
 
-        val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString()?.trim() }.getOrNull()
-        if (!activeRootPkg.isNullOrEmpty() && !isIgnoredWindowPackage(activeRootPkg)) {
-            return activeRootPkg
-        }
+            for (window in windowList) {
+                if (window.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                val pkg = window.root?.packageName?.toString()?.trim()
+                if (!pkg.isNullOrEmpty() && !isIgnoredWindowPackage(pkg)) {
+                    return pkg
+                }
+            }
 
-        return currentForegroundPackage?.takeIf { !isIgnoredWindowPackage(it) }
+            val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString()?.trim() }.getOrNull()
+            if (!activeRootPkg.isNullOrEmpty() && !isIgnoredWindowPackage(activeRootPkg)) {
+                return activeRootPkg
+            }
+
+            currentForegroundPackage?.takeIf { !isIgnoredWindowPackage(it) }
+        } catch (t: Throwable) {
+            Log.e(TAG, "resolveActiveAppPackage error", t)
+            currentForegroundPackage?.takeIf { !isIgnoredWindowPackage(it) }
+        }
     }
 
     private fun isIgnoredWindowPackage(pkg: String): Boolean {
@@ -157,27 +192,35 @@ class DetoxAccessibilityService : AccessibilityService() {
     }
 
     private fun enforceTamperBlock(message: String) {
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        performGlobalAction(GLOBAL_ACTION_HOME)
+        try {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            performGlobalAction(GLOBAL_ACTION_HOME)
 
-        val now = System.currentTimeMillis()
-        if (now - lastTriggerTime < 800L) return
-        lastTriggerTime = now
+            val now = System.currentTimeMillis()
+            if (now - lastTriggerTime < 800L) return
+            lastTriggerTime = now
 
-        Log.w(TAG, "Tamper interception triggered: $message")
-        DetoxServiceController.navigateToHome(this)
-        DetoxServiceController.startPenaltyOverlay(this, message = message)
-        lockScreenIfSupported()
+            Log.w(TAG, "Tamper interception triggered: $message")
+            DetoxServiceController.navigateToHome(this)
+            DetoxServiceController.startPenaltyOverlay(this, message = message)
+            lockScreenIfSupported()
+        } catch (t: Throwable) {
+            Log.e(TAG, "enforceTamperBlock error", t)
+        }
     }
 
     private fun triggerUrlBlock(result: ContentMatchResult) {
-        Log.w(TAG, "URL/Content blocked: ${result.category} - ${result.matchedTerm}")
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        DetoxServiceController.startPenaltyOverlay(
-            context = this,
-            message = result.message,
-            title = result.title
-        )
+        try {
+            Log.w(TAG, "URL/Content blocked: ${result.category} - ${result.matchedTerm}")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            DetoxServiceController.startPenaltyOverlay(
+                context = this,
+                message = result.message,
+                title = result.title
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "triggerUrlBlock error", t)
+        }
     }
 
     override fun onInterrupt() {
@@ -186,10 +229,14 @@ class DetoxAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        ScreenGuardController.stopIfAccessibilityMode()
-        serviceJob.cancel()
-        currentForegroundPackage = null
-        instance = null
-        Log.d(TAG, "DetoxAccessibilityService destroyed")
+        try {
+            ScreenGuardController.stopIfAccessibilityMode()
+            serviceJob.cancel()
+            currentForegroundPackage = null
+            instance = null
+            Log.d(TAG, "DetoxAccessibilityService destroyed")
+        } catch (t: Throwable) {
+            Log.e(TAG, "onDestroy error", t)
+        }
     }
 }

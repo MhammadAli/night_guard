@@ -48,45 +48,58 @@ class DetoxOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "onCreate")
-        timerController = OverlayTimerController(
-            settings = DetoxPreferences(this),
-            onPenaltyFinished = {
-                DetoxServiceController.navigateToHome(this, clearTask = false)
-                stopSelf()
-            }
-        )
-        createNotificationChannel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                createNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        try {
+            timerController = OverlayTimerController(
+                settings = DetoxPreferences(this),
+                onPenaltyFinished = {
+                    runCatching {
+                        DetoxServiceController.navigateToHome(this, clearTask = false)
+                        stopSelf()
+                    }
+                }
             )
-        } else {
-            startForeground(NOTIFICATION_ID, createNotification())
+            createNotificationChannel()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    createNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, createNotification())
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onCreate failed", t)
+            runCatching { stopSelf() }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "onStartCommand")
-        val penalty = intent?.getBooleanExtra(DetoxServiceController.EXTRA_PENALTY_MODE, false) ?: false
-        intent?.getStringExtra(DetoxServiceController.EXTRA_WARNING_MESSAGE)?.let {
-            customWarningMessage = it
-        }
-        intent?.getStringExtra(DetoxServiceController.EXTRA_WARNING_TITLE)?.let {
-            customWarningTitle = it
-        }
+        try {
+            val penalty = intent?.getBooleanExtra(DetoxServiceController.EXTRA_PENALTY_MODE, false) ?: false
+            intent?.getStringExtra(DetoxServiceController.EXTRA_WARNING_MESSAGE)?.let {
+                customWarningMessage = it
+            }
+            intent?.getStringExtra(DetoxServiceController.EXTRA_WARNING_TITLE)?.let {
+                customWarningTitle = it
+            }
 
-        if (penalty) {
-            isPenaltyMode = true
-            penaltyEndTime = System.currentTimeMillis() + PENALTY_DURATION_MS
-        }
+            if (penalty) {
+                isPenaltyMode = true
+                penaltyEndTime = System.currentTimeMillis() + PENALTY_DURATION_MS
+            }
 
-        if (!isRunning) {
-            isRunning = true
-            showOverlay()
-        } else if (isPenaltyMode && overlayView != null) {
-            startTimer()
+            if (!isRunning) {
+                isRunning = true
+                showOverlay()
+            } else if (isPenaltyMode && overlayView != null) {
+                startTimer()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onStartCommand error", t)
+            isRunning = false
+            runCatching { stopSelf() }
         }
         return START_STICKY
     }
@@ -157,14 +170,22 @@ class DetoxOverlayService : Service() {
         super.onDestroy()
         Log.d(TAG, "onDestroy")
         isRunning = false
-        timerController.stop()
-        overlayView?.let { view ->
-            try {
-                windowManager.removeView(view)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to remove overlay view", e)
+        try {
+            if (::timerController.isInitialized) {
+                timerController.stop()
             }
-            overlayView = null
+            overlayView?.let { view ->
+                try {
+                    if (::windowManager.isInitialized) {
+                        windowManager.removeView(view)
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to remove overlay view", e)
+                }
+                overlayView = null
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onDestroy error", t)
         }
     }
 

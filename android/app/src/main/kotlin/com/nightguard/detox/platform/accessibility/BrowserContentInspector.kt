@@ -28,36 +28,70 @@ class BrowserContentInspector(
     companion object {
         private const val TAG = "BrowserContentInspector"
         private const val EVENT_DEDUP_MS = 1500L
+        private const val BROWSER_CONTENT_THROTTLE_MS = 350L
+        private const val SOCIAL_CONTENT_THROTTLE_MS = 750L
         private const val MAX_COLLECTED_TEXTS = 25
+        private const val MAX_TREE_DEPTH = 12
+        private const val MAX_NODES_VISITED = 120
     }
 
     private val lastEvaluatedBySource = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val lastInspectedByPackage = ConcurrentHashMap<String, Long>()
+
+    fun shouldInspectEvent(
+        eventType: Int,
+        packageName: String?,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val pkg = packageName?.trim()
+        if (pkg.isNullOrEmpty()) return false
+        val isBrowser = BrowserViewIdResolver.isSupportedBrowser(pkg)
+        val isSocial = !isBrowser && BrowserViewIdResolver.isSupportedSocialMedia(pkg)
+        if (!isBrowser && !isSocial) return false
+
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            lastInspectedByPackage[pkg] = nowMs
+            return true
+        }
+
+        val throttleMs = if (isBrowser) BROWSER_CONTENT_THROTTLE_MS else SOCIAL_CONTENT_THROTTLE_MS
+        val last = lastInspectedByPackage[pkg] ?: 0L
+        if (nowMs - last < throttleMs) {
+            return false
+        }
+        lastInspectedByPackage[pkg] = nowMs
+        return true
+    }
 
     fun inspect(
         event: AccessibilityEvent,
         rootNode: AccessibilityNodeInfo,
-        windows: List<AccessibilityWindowInfo>?
+        windowsProvider: () -> List<AccessibilityWindowInfo>?
     ) {
-        val packageName = event.packageName?.toString()
-            ?: rootNode.packageName?.toString()
-            ?: return
+        try {
+            val packageName = event.packageName?.toString()
+                ?: rootNode.packageName?.toString()
+                ?: return
 
-        if (BrowserViewIdResolver.isSupportedBrowser(packageName)) {
-            if (isPreviewPageClick(event)) {
-                Log.w(TAG, "Blocked Preview Page menu action in $packageName")
-                onPreviewBlocked()
+            if (BrowserViewIdResolver.isSupportedBrowser(packageName)) {
+                if (isPreviewPageClick(event)) {
+                    Log.w(TAG, "Blocked Preview Page menu action in $packageName")
+                    onPreviewBlocked()
+                    return
+                }
+                checkUrlInSupportedBrowsers(packageName, rootNode, windowsProvider())
                 return
             }
-            checkUrlInSupportedBrowsers(packageName, rootNode, windows)
-            return
-        }
 
-        if (BrowserViewIdResolver.isSupportedSocialMedia(packageName)) {
-            val extractedTexts = mutableListOf<String>()
-            collectNodeTexts(rootNode, extractedTexts, MAX_COLLECTED_TEXTS)
-            if (extractedTexts.isNotEmpty()) {
-                processExtractedContent(extractedTexts.joinToString(" "), packageName)
+            if (BrowserViewIdResolver.isSupportedSocialMedia(packageName)) {
+                val extractedTexts = mutableListOf<String>()
+                collectNodeTexts(rootNode, extractedTexts, MAX_COLLECTED_TEXTS)
+                if (extractedTexts.isNotEmpty()) {
+                    processExtractedContent(extractedTexts.joinToString(" "), packageName)
+                }
             }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Inspection error", t)
         }
     }
 
@@ -147,14 +181,21 @@ class BrowserContentInspector(
         browserRoots: List<AccessibilityNodeInfo>
     ): Boolean {
         val markerIds = BrowserViewIdResolver.getPreviewSheetMarkerViewIds(packageName)
-        val previewIds = BrowserViewIdResolver.getBrowserPreviewViewIds(packageName)
         var hasPreviewSheet = false
 
         for (root in browserRoots) {
             if (markerIds.any { !safeFindByViewId(root, it).isNullOrEmpty() }) {
                 hasPreviewSheet = true
+                break
             }
+        }
 
+        if (!hasPreviewSheet && browserRoots.size <= 1) {
+            return false
+        }
+
+        val previewIds = BrowserViewIdResolver.getBrowserPreviewViewIds(packageName)
+        for (root in browserRoots) {
             for (previewId in previewIds) {
                 val nodes = safeFindByViewId(root, previewId) ?: continue
                 for (node in nodes) {
@@ -252,18 +293,28 @@ class BrowserContentInspector(
     private fun collectNodeTexts(
         node: AccessibilityNodeInfo?,
         outList: MutableList<String>,
-        maxCount: Int
+        maxCount: Int,
+        depth: Int = 0,
+        visited: IntArray = intArrayOf(0)
     ) {
-        if (node == null || outList.size >= maxCount) return
+        if (node == null ||
+            outList.size >= maxCount ||
+            depth > MAX_TREE_DEPTH ||
+            visited[0] >= MAX_NODES_VISITED
+        ) {
+            return
+        }
+        visited[0]++
+
         val text = node.text?.toString()?.trim()
         if (!text.isNullOrBlank() && text.length >= 3) {
             outList.add(text)
         }
         val count = node.childCount
         for (i in 0 until count) {
-            if (outList.size >= maxCount) break
+            if (outList.size >= maxCount || visited[0] >= MAX_NODES_VISITED) break
             try {
-                collectNodeTexts(node.getChild(i), outList, maxCount)
+                collectNodeTexts(node.getChild(i), outList, maxCount, depth + 1, visited)
             } catch (_: Exception) {
                 // Ignore recycled node exceptions
             }

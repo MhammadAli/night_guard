@@ -14,6 +14,7 @@ object BrowserViewIdResolver {
     const val APP_TYPE_AI = 3
 
     private val workingViewIdCache = ConcurrentHashMap<String, String>()
+    private val dbViewIdCache = ConcurrentHashMap<String, List<String>>()
 
     private val SUPPORTED_BROWSER_PACKAGES = setOf(
         "com.android.chrome",
@@ -125,10 +126,16 @@ object BrowserViewIdResolver {
         result.addAll(getBrowserViewIds(packageName))
 
         try {
-            val dbDao = AppWithUrlViewIdDatabase.getDao(context)
-            for (entry in dbDao.findViewIdUsingPackageName(packageName)) {
-                result.add(entry.viewIdResName)
+            val dbIds = if (context != null) {
+                dbViewIdCache.getOrPut(packageName) {
+                    val dbDao = AppWithUrlViewIdDatabase.getDao(context)
+                    dbDao.findViewIdUsingPackageName(packageName).map { it.viewIdResName }
+                }
+            } else {
+                val dbDao = AppWithUrlViewIdDatabase.getDao(null)
+                dbDao.findViewIdUsingPackageName(packageName).map { it.viewIdResName }
             }
+            result.addAll(dbIds)
         } catch (_: Exception) {
             // Non-critical fallback failure
         }
@@ -145,8 +152,10 @@ object BrowserViewIdResolver {
     fun clearCache(packageName: String? = null) {
         if (packageName != null) {
             workingViewIdCache.remove(packageName)
+            dbViewIdCache.remove(packageName)
         } else {
             workingViewIdCache.clear()
+            dbViewIdCache.clear()
         }
     }
 

@@ -153,14 +153,21 @@ object GuardConstants {
 object ModelAssetStager {
 
     private const val BUFFER_SIZE = 64 * 1024
+    @Volatile
+    private var cachedBundled: Boolean? = null
 
     fun areModelsBundled(context: Context): Boolean {
+        if (cachedBundled == true) return true
         val assetPath = GuardConstants.NUDENET_MODEL_ASSET
         val dir = assetPath.substringBeforeLast('/', "")
         val name = assetPath.substringAfterLast('/')
-        return runCatching {
+        val present = runCatching {
             context.assets.list(dir)?.contains(name) == true
         }.getOrDefault(false)
+        if (present) {
+            cachedBundled = true
+        }
+        return present
     }
 
     fun stageModel(context: Context, assetPath: String): File {

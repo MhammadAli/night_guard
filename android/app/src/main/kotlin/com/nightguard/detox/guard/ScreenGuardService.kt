@@ -78,65 +78,76 @@ class ScreenGuardService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        try {
+            createNotificationChannel()
+        } catch (t: Throwable) {
+            Log.e(TAG, "onCreate error", t)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat()
-
-        if (intent?.action == ACTION_STOP) {
-            ScreenGuardController.stop(reason = "")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-            ?: Activity.RESULT_CANCELED
-        val resultData = extractParcelableIntent(intent, EXTRA_RESULT_DATA)
-        if (resultCode != Activity.RESULT_OK || resultData == null) {
-            ScreenGuardController.notifyProjectionStartResult(false, "Screen capture permission data was missing.")
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        cancelInterruptedNotification(this)
-
         try {
+            startForegroundCompat()
+
+            if (intent?.action == ACTION_STOP) {
+                ScreenGuardController.stop(reason = "")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+                ?: Activity.RESULT_CANCELED
+            val resultData = extractParcelableIntent(intent, EXTRA_RESULT_DATA)
+            if (resultCode != Activity.RESULT_OK || resultData == null) {
+                ScreenGuardController.notifyProjectionStartResult(false, "Screen capture permission data was missing.")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            cancelInterruptedNotification(this)
+
             ScreenGuardController.startProjectionMode(
                 context = this,
                 resultCode = resultCode,
                 resultData = resultData,
                 onProjectionStopped = {
-                    if (DetoxPreferences(this).isScreenGuardEnabled) {
-                        showInterruptedNotification(
-                            this,
-                            "MediaProjection was stopped by Android/EMUI. Tap to re-enable."
-                        )
+                    runCatching {
+                        if (DetoxPreferences(this).isScreenGuardEnabled) {
+                            showInterruptedNotification(
+                                this,
+                                "MediaProjection was stopped by Android/EMUI. Tap to re-enable."
+                            )
+                        }
+                        stopSelf()
                     }
-                    stopSelf()
                 }
             )
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start MediaProjection mode", e)
-            val message = e.message ?: "Failed to start MediaProjection"
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed in onStartCommand", t)
+            val message = t.message ?: "Failed to start MediaProjection"
             ScreenGuardController.notifyProjectionStartResult(false, message)
             ScreenGuardController.stop(reason = "Startup failed: $message")
-            stopSelf()
+            runCatching { stopSelf() }
         }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        val prefs = DetoxPreferences(this)
-        val wasRunning = ScreenGuardController.getStatsSnapshot(this, prefs).isRunning
-        if (prefs.isScreenGuardEnabled && wasRunning) {
-            showInterruptedNotification(
-                this,
-                "AI Screen Guard service was stopped by Android/EMUI. Tap to re-enable."
-            )
-            ScreenGuardController.stop(reason = "AI Screen Guard service was stopped by Android/EMUI.")
-        } else {
-            ScreenGuardController.stop()
+        try {
+            val prefs = DetoxPreferences(this)
+            val wasRunning = ScreenGuardController.getStatsSnapshot(this, prefs).isRunning
+            if (prefs.isScreenGuardEnabled && wasRunning) {
+                showInterruptedNotification(
+                    this,
+                    "AI Screen Guard service was stopped by Android/EMUI. Tap to re-enable."
+                )
+                ScreenGuardController.stop(reason = "AI Screen Guard service was stopped by Android/EMUI.")
+            } else {
+                ScreenGuardController.stop()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "onDestroy error", t)
+            runCatching { ScreenGuardController.stop() }
         }
         super.onDestroy()
     }
@@ -144,11 +155,15 @@ class ScreenGuardService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startForegroundCompat() {
-        val notification = createNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            val notification = createNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "startForegroundCompat failed", t)
         }
     }
 

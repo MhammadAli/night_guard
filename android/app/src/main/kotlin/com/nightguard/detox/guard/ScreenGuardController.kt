@@ -72,15 +72,19 @@ object ScreenGuardController {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> handleScreenOff()
-                Intent.ACTION_USER_PRESENT -> handleUserPresent()
-                Intent.ACTION_SCREEN_ON -> {
-                    val km = appContext?.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                    if (km?.isKeyguardLocked != true) {
-                        handleUserPresent()
+            try {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_OFF -> handleScreenOff()
+                    Intent.ACTION_USER_PRESENT -> handleUserPresent()
+                    Intent.ACTION_SCREEN_ON -> {
+                        val km = appContext?.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                        if (km?.isKeyguardLocked != true) {
+                            handleUserPresent()
+                        }
                     }
                 }
+            } catch (t: Throwable) {
+                Log.e(TAG, "screenReceiver error", t)
             }
         }
     }
@@ -137,8 +141,12 @@ object ScreenGuardController {
     }
 
     fun notifyForegroundAppChanged(packageName: String) {
-        if (isRunning && !isPausedScreenOff && AppFilterGate.shouldScanPackage(packageName)) {
-            wakeSignal.trySend(Unit)
+        try {
+            if (isRunning && !isPausedScreenOff && AppFilterGate.shouldScanPackage(packageName)) {
+                wakeSignal.trySend(Unit)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "notifyForegroundAppChanged error", t)
         }
     }
 
@@ -252,42 +260,50 @@ object ScreenGuardController {
     }
 
     private fun handleScreenOff() {
-        val c: ScreenFrameCapturer?
-        val p: ScreenGuardPipeline?
-        val j: Tier2Judge?
-        synchronized(lock) {
-            if (!isRunning) return
-            isPausedScreenOff = true
-            pollingJob?.cancel()
-            pollingJob = null
-            c = capturer
-            p = pipeline
-            j = tier2Judge
-            publishStats(running = true)
-        }
-        workerExecutor.execute {
-            if (isPausedScreenOff) {
-                runCatching { c?.pause() }
+        try {
+            val c: ScreenFrameCapturer?
+            val p: ScreenGuardPipeline?
+            val j: Tier2Judge?
+            synchronized(lock) {
+                if (!isRunning) return
+                isPausedScreenOff = true
+                pollingJob?.cancel()
+                pollingJob = null
+                c = capturer
+                p = pipeline
+                j = tier2Judge
+                publishStats(running = true)
             }
-            p?.resetTransientState()
-            runCatching { j?.releaseSession() }
-            publishStats(running = isRunning)
+            workerExecutor.execute {
+                if (isPausedScreenOff) {
+                    runCatching { c?.pause() }
+                }
+                p?.resetTransientState()
+                runCatching { j?.releaseSession() }
+                publishStats(running = isRunning)
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "handleScreenOff error", t)
         }
     }
 
     private fun handleUserPresent() {
-        val c: ScreenFrameCapturer?
-        synchronized(lock) {
-            if (!isRunning) return
-            isPausedScreenOff = false
-            c = capturer
-            workerExecutor.execute {
-                if (!isPausedScreenOff && isRunning) {
-                    runCatching { c?.resume() }
+        try {
+            val c: ScreenFrameCapturer?
+            synchronized(lock) {
+                if (!isRunning) return
+                isPausedScreenOff = false
+                c = capturer
+                workerExecutor.execute {
+                    if (!isPausedScreenOff && isRunning) {
+                        runCatching { c?.resume() }
+                    }
                 }
+                startPollingLoopLocked()
+                publishStats(running = true)
             }
-            startPollingLoopLocked()
-            publishStats(running = true)
+        } catch (t: Throwable) {
+            Log.e(TAG, "handleUserPresent error", t)
         }
     }
 

@@ -32,38 +32,44 @@ class ScreenGuardMethodCallHandler(
     private var pendingStartResult: MethodChannel.Result? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "getScreenGuardStatus" -> result.success(buildStatusMap())
+        try {
+            when (call.method) {
+                "getScreenGuardStatus" -> result.success(buildStatusMap())
 
-            "startScreenGuard" -> handleStartScreenGuard(result)
+                "startScreenGuard" -> handleStartScreenGuard(result)
 
-            "stopScreenGuard" -> {
-                reconcileStaleActiveState()
-                if (prefs.isScheduled && prefs.isActive) {
-                    result.success(false)
-                    return
+                "stopScreenGuard" -> {
+                    reconcileStaleActiveState()
+                    if (prefs.isScheduled && prefs.isActive) {
+                        result.success(false)
+                        return
+                    }
+                    prefs.isScreenGuardEnabled = false
+                    ScreenGuardService.cancelInterruptedNotification(activity)
+                    ScreenGuardController.stop(activity.applicationContext, reason = "")
+                    result.success(true)
                 }
-                prefs.isScreenGuardEnabled = false
-                ScreenGuardService.cancelInterruptedNotification(activity)
-                ScreenGuardController.stop(activity.applicationContext, reason = "")
-                result.success(true)
-            }
 
-            "setStrictMode" -> {
-                reconcileStaleActiveState()
-                if (prefs.isScheduled && prefs.isActive) {
-                    result.success(false)
-                    return
+                "setStrictMode" -> {
+                    reconcileStaleActiveState()
+                    if (prefs.isScheduled && prefs.isActive) {
+                        result.success(false)
+                        return
+                    }
+                    prefs.isScreenGuardStrictMode = call.argument<Boolean>("enabled") ?: false
+                    result.success(true)
                 }
-                prefs.isScreenGuardStrictMode = call.argument<Boolean>("enabled") ?: false
-                result.success(true)
-            }
 
-            "openOemBatterySettings" -> {
-                result.success(OemAutostartHelper.openAutostartOrBatterySettings(activity))
-            }
+                "openOemBatterySettings" -> {
+                    result.success(OemAutostartHelper.openAutostartOrBatterySettings(activity))
+                }
 
-            else -> result.notImplemented()
+                else -> result.notImplemented()
+            }
+        } catch (t: Throwable) {
+            runCatching {
+                result.error("INTERNAL_ERROR", t.message ?: "Unexpected Screen Guard error.", null)
+            }
         }
     }
 
@@ -150,42 +156,49 @@ class ScreenGuardMethodCallHandler(
         pendingStartResult = null
         if (result == null) return true
 
-        if (resultCode != Activity.RESULT_OK || data == null) {
-            runCatching { result.success(false) }
-            return true
-        }
+        return try {
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                runCatching { result.success(false) }
+                return true
+            }
 
-        prefs.isScreenGuardEnabled = true
-        ScreenGuardService.cancelInterruptedNotification(activity)
-        ScreenGuardController.awaitProjectionStart(timeoutMs = 3_500L) { started, error ->
-            if (started) {
-                runCatching { result.success(true) }
-            } else {
-                prefs.isScreenGuardEnabled = false
-                runCatching {
-                    result.error(
-                        "START_FAILED",
-                        error ?: "Failed to start AI Screen Guard.",
-                        null
-                    )
+            prefs.isScreenGuardEnabled = true
+            ScreenGuardService.cancelInterruptedNotification(activity)
+            ScreenGuardController.awaitProjectionStart(timeoutMs = 3_500L) { started, error ->
+                if (started) {
+                    runCatching { result.success(true) }
+                } else {
+                    prefs.isScreenGuardEnabled = false
+                    runCatching {
+                        result.error(
+                            "START_FAILED",
+                            error ?: "Failed to start AI Screen Guard.",
+                            null
+                        )
+                    }
                 }
             }
-        }
 
-        val startIntent = Intent(activity, ScreenGuardService::class.java).apply {
-            action = ScreenGuardService.ACTION_START
-            putExtra(ScreenGuardService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(ScreenGuardService.EXTRA_RESULT_DATA, data)
+            val startIntent = Intent(activity, ScreenGuardService::class.java).apply {
+                action = ScreenGuardService.ACTION_START
+                putExtra(ScreenGuardService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ScreenGuardService.EXTRA_RESULT_DATA, data)
+            }
+            try {
+                ContextCompat.startForegroundService(activity, startIntent)
+            } catch (e: Exception) {
+                ScreenGuardController.notifyProjectionStartResult(
+                    started = false,
+                    error = e.message ?: "Failed to start ScreenGuardService."
+                )
+            }
+            true
+        } catch (t: Throwable) {
+            runCatching {
+                result.error("INTERNAL_ERROR", t.message ?: "Failed to process screen capture result.", null)
+            }
+            true
         }
-        try {
-            ContextCompat.startForegroundService(activity, startIntent)
-        } catch (e: Exception) {
-            ScreenGuardController.notifyProjectionStartResult(
-                started = false,
-                error = e.message ?: "Failed to start ScreenGuardService."
-            )
-        }
-        return true
     }
 
     private fun reconcileStaleActiveState() {
