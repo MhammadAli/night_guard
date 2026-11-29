@@ -31,6 +31,8 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_USER_BLOCKED_WEBSITES = "user_blocked_websites"
         private const val KEY_USER_BLOCKED_KEYWORDS = "user_blocked_keywords"
         private const val KEY_NO_VPN_SAFE_SEARCH = "no_vpn_safe_search"
+        private const val KEY_SCREEN_GUARD_ENABLED = "screen_guard_enabled"
+        private const val KEY_SCREEN_GUARD_STRICT_MODE = "screen_guard_strict_mode"
     }
 
     override var startHour: Int
@@ -108,6 +110,14 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
     override var isNoVpnSafeSearchOn: Boolean
         get() = prefs.getBoolean(KEY_NO_VPN_SAFE_SEARCH, true)
         set(value) = prefs.edit().putBoolean(KEY_NO_VPN_SAFE_SEARCH, value).apply()
+
+    override var isScreenGuardEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SCREEN_GUARD_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SCREEN_GUARD_ENABLED, value).apply()
+
+    override var isScreenGuardStrictMode: Boolean
+        get() = prefs.getBoolean(KEY_SCREEN_GUARD_STRICT_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SCREEN_GUARD_STRICT_MODE, value).apply()
 
     override fun getScheduleConfig(): DetoxScheduleConfig {
         return DetoxScheduleConfig(

@@ -18,6 +18,8 @@ interface DetoxSettingsRepository {
     var isGamblingBlockingEnabled: Boolean
     var isWhiteSpaceAllow: Boolean
     var isNoVpnSafeSearchOn: Boolean
+    var isScreenGuardEnabled: Boolean
+    var isScreenGuardStrictMode: Boolean
     var userWebsiteWhitelist: Set<String>
     var userWhitelistWithoutExtension: Set<String>
     var customUserBlockedWebsites: Set<String>

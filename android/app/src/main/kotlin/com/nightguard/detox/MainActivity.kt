@@ -1,7 +1,9 @@
 package com.nightguard.detox
 
+import android.content.Intent
 import com.nightguard.detox.data.database.BlockedDomainsDatabase
 import com.nightguard.detox.domain.engine.ContentMatchingEngine
+import com.nightguard.detox.guard.ScreenGuardMethodCallHandler
 import com.nightguard.detox.platform.bridge.DetoxEventStreamHandler
 import com.nightguard.detox.platform.bridge.DetoxMethodCallHandler
 import io.flutter.embedding.android.FlutterActivity
@@ -19,9 +21,19 @@ class MainActivity : FlutterActivity() {
         private const val EVENT_CHANNEL = "com.nightguard.detox/detox_events"
     }
 
+    private var screenGuardHandler: ScreenGuardMethodCallHandler? = null
+
     override fun onResume() {
         super.onResume()
         DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (screenGuardHandler?.handleActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -35,6 +47,11 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler(DetoxMethodCallHandler(this))
+
+        val guardHandler = ScreenGuardMethodCallHandler(this)
+        screenGuardHandler = guardHandler
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ScreenGuardMethodCallHandler.CHANNEL_NAME)
+            .setMethodCallHandler(guardHandler)
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(DetoxEventStreamHandler)

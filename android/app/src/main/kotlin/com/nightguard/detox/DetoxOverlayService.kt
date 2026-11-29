@@ -31,6 +31,7 @@ class DetoxOverlayService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val PENALTY_DURATION_MS = 3_000L
 
+        @Volatile
         var isRunning = false
             private set
     }
