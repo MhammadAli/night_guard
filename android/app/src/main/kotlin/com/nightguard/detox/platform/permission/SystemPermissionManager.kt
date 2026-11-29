@@ -63,14 +63,12 @@ class SystemPermissionManager(private val context: Context) {
     }
 
     fun requestExactAlarmPermission() {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canScheduleExactAlarms()) {
             launchSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
         }
     }
 
     fun requestOverlayPermission() {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
         if (!canDrawOverlays()) {
             launchSettings(
                 Intent(
@@ -82,12 +80,10 @@ class SystemPermissionManager(private val context: Context) {
     }
 
     fun requestUsageStatsPermission() {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
         launchSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
     }
 
     fun requestIgnoreBatteryOptimizations() {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             launchSettings(
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -98,7 +94,6 @@ class SystemPermissionManager(private val context: Context) {
     }
 
     fun requestAccessibilityPermission() {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
         launchSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
@@ -106,6 +101,12 @@ class SystemPermissionManager(private val context: Context) {
         if (context !is android.app.Activity) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        DetoxAccessibilityService.beginSettingPermissionRequest()
+        try {
+            context.startActivity(intent)
+        } catch (t: Throwable) {
+            DetoxAccessibilityService.endSettingPermissionRequest()
+            throw t
+        }
     }
 }

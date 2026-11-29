@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:night_guard2/core/theme/night_guard_theme.dart';
-import 'package:night_guard2/data/datasources/screen_guard_platform_datasource.dart';
 import 'package:night_guard2/domain/entities/screen_guard_status.dart';
+import 'package:night_guard2/domain/exceptions/screen_guard_exception.dart';
+import 'package:night_guard2/domain/repositories/screen_guard_repository.dart';
+import 'package:night_guard2/domain/usecases/get_screen_guard_status.dart';
+import 'package:night_guard2/domain/usecases/open_oem_battery_settings.dart';
+import 'package:night_guard2/domain/usecases/set_screen_guard_strict_mode.dart';
+import 'package:night_guard2/domain/usecases/start_screen_guard.dart';
+import 'package:night_guard2/domain/usecases/stop_screen_guard.dart';
 import 'package:night_guard2/presentation/cubit/screen_guard_cubit.dart';
 import 'package:night_guard2/presentation/screens/home/widgets/screen_guard_bottom_sheet.dart';
 
-class _FakeScreenGuardDataSource implements ScreenGuardPlatformDataSource {
+class _FakeScreenGuardRepository implements ScreenGuardRepository {
   ScreenGuardStatus status;
   bool oemOpened = false;
-  PlatformException? startError;
+  ScreenGuardException? startError;
 
-  _FakeScreenGuardDataSource(this.status);
+  _FakeScreenGuardRepository(this.status);
 
   @override
   Future<ScreenGuardStatus> getStatus() async => status;
@@ -44,12 +49,22 @@ class _FakeScreenGuardDataSource implements ScreenGuardPlatformDataSource {
   }
 }
 
+ScreenGuardCubit _buildCubit(ScreenGuardRepository repo) {
+  return ScreenGuardCubit(
+    getScreenGuardStatus: GetScreenGuardStatus(repo),
+    startScreenGuard: StartScreenGuard(repo),
+    stopScreenGuard: StopScreenGuard(repo),
+    setScreenGuardStrictMode: SetScreenGuardStrictMode(repo),
+    openOemBatterySettings: OpenOemBatterySettings(repo),
+  );
+}
+
 void main() {
   test('ScreenGuardCubit toggles guard and enforces active-session strict-mode lock', () async {
-    final ds = _FakeScreenGuardDataSource(
+    final repo = _FakeScreenGuardRepository(
       const ScreenGuardStatus.initial().copyWith(modelsReady: true),
     );
-    final cubit = ScreenGuardCubit(dataSource: ds);
+    final cubit = _buildCubit(repo);
     addTearDown(cubit.close);
 
     await Future<void>.delayed(Duration.zero);
@@ -67,11 +82,11 @@ void main() {
     expect(cubit.state.errorMessage, isNull);
 
     await cubit.openOemBatterySettings();
-    expect(ds.oemOpened, isTrue);
+    expect(repo.oemOpened, isTrue);
   });
 
   testWidgets('ScreenGuardBottomSheet toggles guard and opens OEM battery settings', (tester) async {
-    final ds = _FakeScreenGuardDataSource(
+    final repo = _FakeScreenGuardRepository(
       const ScreenGuardStatus.initial().copyWith(
         modelsReady: true,
         captureMode: 'Silent Accessibility',
@@ -82,7 +97,7 @@ void main() {
         oemManufacturer: 'Xiaomi',
       ),
     );
-    final cubit = ScreenGuardCubit(dataSource: ds);
+    final cubit = _buildCubit(repo);
     addTearDown(cubit.close);
 
     await tester.pumpWidget(
@@ -120,17 +135,17 @@ void main() {
 
     await tester.tap(find.text('Xiaomi Battery & Autostart Settings'));
     await tester.pumpAndSettle();
-    expect(ds.oemOpened, isTrue);
+    expect(repo.oemOpened, isTrue);
   });
 
   testWidgets('ScreenGuardBottomSheet shows one-tap permission fix when start fails for missing permission', (tester) async {
-    final ds = _FakeScreenGuardDataSource(
+    final repo = _FakeScreenGuardRepository(
       const ScreenGuardStatus.initial().copyWith(modelsReady: true),
-    )..startError = PlatformException(
+    )..startError = const ScreenGuardException(
+      'Overlay permission required',
       code: 'OVERLAY_PERMISSION_REQUIRED',
-      message: 'Overlay permission required',
     );
-    final cubit = ScreenGuardCubit(dataSource: ds);
+    final cubit = _buildCubit(repo);
     addTearDown(cubit.close);
 
     await tester.pumpWidget(
@@ -166,7 +181,7 @@ void main() {
   testWidgets(
     'ScreenGuardBottomSheet shows Huawei interruption guidance, FLAG_SECURE notice, and active-session stop lock',
     (tester) async {
-      final ds = _FakeScreenGuardDataSource(
+      final repo = _FakeScreenGuardRepository(
         const ScreenGuardStatus.initial().copyWith(
           isRunning: false,
           wasInterrupted: true,
@@ -178,7 +193,7 @@ void main() {
           oemManufacturer: 'HUAWEI',
         ),
       );
-      final cubit = ScreenGuardCubit(dataSource: ds);
+      final cubit = _buildCubit(repo);
       addTearDown(cubit.close);
 
       await tester.pumpWidget(

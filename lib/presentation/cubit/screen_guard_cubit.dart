@@ -1,21 +1,48 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../data/datasources/screen_guard_platform_datasource.dart';
+import '../../domain/exceptions/screen_guard_exception.dart';
+import '../../domain/usecases/get_screen_guard_status.dart';
+import '../../domain/usecases/open_oem_battery_settings.dart';
+import '../../domain/usecases/set_screen_guard_strict_mode.dart';
+import '../../domain/usecases/start_screen_guard.dart';
+import '../../domain/usecases/stop_screen_guard.dart';
 import 'screen_guard_state.dart';
 
-/// Coordinates native AI Screen Guard controls and lightweight stats polling.
+/// Coordinates native AI Screen Guard controls and lightweight stats polling via domain use cases.
 class ScreenGuardCubit extends Cubit<ScreenGuardState> {
-  final ScreenGuardPlatformDataSource _dataSource;
+  final GetScreenGuardStatus _getScreenGuardStatus;
+  final StartScreenGuard _startScreenGuard;
+  final StopScreenGuard _stopScreenGuard;
+  final SetScreenGuardStrictMode _setScreenGuardStrictMode;
+  final OpenOemBatterySettings _openOemBatterySettings;
 
-  ScreenGuardCubit({required this._dataSource})
-    : super(const ScreenGuardState()) {
+  ScreenGuardCubit({
+    required GetScreenGuardStatus getScreenGuardStatus,
+    required StartScreenGuard startScreenGuard,
+    required StopScreenGuard stopScreenGuard,
+    required SetScreenGuardStrictMode setScreenGuardStrictMode,
+    required OpenOemBatterySettings openOemBatterySettings,
+  }) : this._(
+         getScreenGuardStatus: getScreenGuardStatus,
+         startScreenGuard: startScreenGuard,
+         stopScreenGuard: stopScreenGuard,
+         setScreenGuardStrictMode: setScreenGuardStrictMode,
+         openOemBatterySettings: openOemBatterySettings,
+       );
+
+  ScreenGuardCubit._({
+    required this._getScreenGuardStatus,
+    required this._startScreenGuard,
+    required this._stopScreenGuard,
+    required this._setScreenGuardStrictMode,
+    required this._openOemBatterySettings,
+  }) : super(const ScreenGuardState()) {
     refresh();
   }
 
   Future<void> refresh() async {
     if (isClosed) return;
     try {
-      final status = await _dataSource.getStatus();
+      final status = await _getScreenGuardStatus();
       if (!isClosed) {
         emit(state.copyWith(status: status, isLoading: false, clearError: true));
       }
@@ -30,36 +57,26 @@ class ScreenGuardCubit extends Cubit<ScreenGuardState> {
     if (state.isBusy || isClosed) return;
     emit(state.copyWith(isBusy: true, clearError: true));
     try {
-      if (state.status.isRunning) {
-        final stopped = await _dataSource.stopGuard();
-        if (!stopped) {
-          final refreshed = await _dataSource.getStatus();
-          if (!isClosed) {
-            emit(
-              state.copyWith(
-                status: refreshed,
-                isBusy: false,
-                errorMessage:
-                    'AI Screen Guard cannot be stopped during an active detox session.',
-              ),
-            );
-          }
-          return;
-        }
-      } else {
-        await _dataSource.startGuard();
-      }
-      final updated = await _dataSource.getStatus();
+      final updated = state.status.isRunning
+          ? await _stopScreenGuard()
+          : await _startScreenGuard();
       if (!isClosed) {
         emit(state.copyWith(status: updated, isBusy: false, clearError: true));
       }
     } catch (e) {
+      var latestStatus = state.status;
+      try {
+        latestStatus = await _getScreenGuardStatus();
+      } catch (_) {
+        // Keep previous snapshot if status refresh also fails.
+      }
       if (!isClosed) {
         emit(
           state.copyWith(
+            status: latestStatus,
             isBusy: false,
             errorMessage: _formatError(e),
-            errorCode: e is PlatformException ? e.code : null,
+            errorCode: e is ScreenGuardException ? e.code : null,
           ),
         );
       }
@@ -70,51 +87,44 @@ class ScreenGuardCubit extends Cubit<ScreenGuardState> {
     bool enabled, {
     required bool isSessionActive,
   }) async {
-    if (isSessionActive) {
+    final previous = state.status;
+    if (!isSessionActive) {
       emit(
         state.copyWith(
-          errorMessage: 'Strict mode cannot be changed during an active session.',
+          status: previous.copyWith(isStrictMode: enabled),
+          clearError: true,
         ),
       );
-      return;
     }
 
-    final previous = state.status;
-    emit(
-      state.copyWith(
-        status: previous.copyWith(isStrictMode: enabled),
-        clearError: true,
-      ),
-    );
-
     try {
-      final ok = await _dataSource.setStrictMode(enabled);
-      if (!ok) {
+      final refreshed = await _setScreenGuardStrictMode(
+        enabled: enabled,
+        isSessionActive: isSessionActive,
+      );
+      if (!isClosed) {
+        emit(state.copyWith(status: refreshed, clearError: true));
+      }
+    } catch (e) {
+      if (!isClosed) {
         emit(
           state.copyWith(
             status: previous,
-            errorMessage: 'Failed to update strict mode setting.',
+            errorMessage: _formatError(e),
+            errorCode: e is ScreenGuardException ? e.code : null,
           ),
         );
-        return;
       }
-      final refreshed = await _dataSource.getStatus();
-      emit(state.copyWith(status: refreshed, clearError: true));
-    } catch (e) {
-      emit(
-        state.copyWith(
-          status: previous,
-          errorMessage: _formatError(e),
-        ),
-      );
     }
   }
 
   Future<void> openOemBatterySettings() async {
     try {
-      await _dataSource.openOemBatterySettings();
+      await _openOemBatterySettings();
     } catch (e) {
-      emit(state.copyWith(errorMessage: _formatError(e)));
+      if (!isClosed) {
+        emit(state.copyWith(errorMessage: _formatError(e)));
+      }
     }
   }
 
@@ -125,8 +135,8 @@ class ScreenGuardCubit extends Cubit<ScreenGuardState> {
   }
 
   String _formatError(Object error) {
-    if (error is PlatformException) {
-      return error.message ?? error.code;
+    if (error is ScreenGuardException) {
+      return error.message;
     }
     return error.toString();
   }

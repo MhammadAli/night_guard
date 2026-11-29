@@ -14,7 +14,9 @@ import com.nightguard.detox.guard.ModelAssetStager
 import com.nightguard.detox.guard.ScreenGuardController
 import com.nightguard.detox.platform.accessibility.AntiTamperGuard
 import com.nightguard.detox.platform.accessibility.BrowserContentInspector
+import com.nightguard.detox.platform.accessibility.PermissionRequestGuard
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
+import com.nightguard.detox.platform.permission.BankingAppDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,8 +31,27 @@ class DetoxAccessibilityService : AccessibilityService() {
         var instance: DetoxAccessibilityService? = null
             private set
 
-        @Volatile
-        var isDoingSettingPermissionRequest: Boolean = false
+        internal val permissionRequestGuard = PermissionRequestGuard()
+
+        var isDoingSettingPermissionRequest: Boolean
+            get() = permissionRequestGuard.isActive()
+            set(value) {
+                if (value) {
+                    permissionRequestGuard.begin()
+                } else {
+                    permissionRequestGuard.clear()
+                }
+            }
+
+        fun beginSettingPermissionRequest(
+            timeoutMs: Long = PermissionRequestGuard.DEFAULT_TIMEOUT_MS
+        ) {
+            permissionRequestGuard.begin(timeoutMs)
+        }
+
+        fun endSettingPermissionRequest() {
+            permissionRequestGuard.clear()
+        }
 
         @Volatile
         var currentForegroundPackage: String? = null
@@ -50,6 +71,7 @@ class DetoxAccessibilityService : AccessibilityService() {
             instance = this
             prefs = DetoxPreferences(applicationContext)
             prefs.ensureProtectionStarted()
+            BankingAppDetector.seedFromSettings(prefs)
 
             val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
             ContentMatchingEngine.blockedDomainRepository = blockedDb
@@ -71,6 +93,11 @@ class DetoxAccessibilityService : AccessibilityService() {
                     Log.d(TAG, "SQLite blocklist ready=$ready")
                 }.onFailure { err ->
                     Log.e(TAG, "Failed to initialize SQLite blocklist", err)
+                }
+                runCatching {
+                    BankingAppDetector.refreshAndPersist(applicationContext, prefs)
+                }.onFailure { err ->
+                    Log.e(TAG, "Failed to scan banking apps", err)
                 }
             }
 
@@ -108,6 +135,13 @@ class DetoxAccessibilityService : AccessibilityService() {
                 if (changed) {
                     ScreenGuardController.notifyForegroundAppChanged(eventPkg)
                 }
+            }
+
+            val currentSettings = if (::prefs.isInitialized) prefs else null
+            if (!eventPkg.isNullOrEmpty() &&
+                BankingAppDetector.isProtectedBankingPackage(eventPkg, currentSettings)
+            ) {
+                return
             }
 
             if (::prefs.isInitialized &&

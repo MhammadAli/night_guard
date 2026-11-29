@@ -54,6 +54,10 @@ interface DetoxSettingsRepository {
         get() = emptySet()
         set(_) {}
 
+    var autoDetectedBankingApps: Set<String>
+        get() = emptySet()
+        set(_) {}
+
     var customBlockedPhrases: Set<String>
         get() = emptySet()
         set(_) {}

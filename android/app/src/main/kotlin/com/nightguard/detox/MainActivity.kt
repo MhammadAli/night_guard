@@ -2,10 +2,12 @@ package com.nightguard.detox
 
 import android.content.Intent
 import com.nightguard.detox.data.database.BlockedDomainsDatabase
+import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.domain.engine.ContentMatchingEngine
 import com.nightguard.detox.guard.ScreenGuardMethodCallHandler
 import com.nightguard.detox.platform.bridge.DetoxEventStreamHandler
 import com.nightguard.detox.platform.bridge.DetoxMethodCallHandler
+import com.nightguard.detox.platform.permission.BankingAppDetector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -25,7 +27,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+        DetoxAccessibilityService.endSettingPermissionRequest()
     }
 
     @Suppress("DEPRECATION")
@@ -41,8 +43,11 @@ class MainActivity : FlutterActivity() {
 
         val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
         ContentMatchingEngine.blockedDomainRepository = blockedDb
+        val prefs = DetoxPreferences(applicationContext)
+        BankingAppDetector.seedFromSettings(prefs)
         CoroutineScope(Dispatchers.IO).launch {
             blockedDb.ensureInitialized()
+            runCatching { BankingAppDetector.refreshAndPersist(applicationContext, prefs) }
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)

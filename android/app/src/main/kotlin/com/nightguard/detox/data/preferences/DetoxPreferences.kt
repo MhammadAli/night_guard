@@ -49,6 +49,7 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_USER_BLOCKED_PHRASES = "user_blocked_phrases"
         private const val KEY_USER_WHITELISTED_KEYWORDS = "user_whitelisted_keywords"
         private const val KEY_USER_WHITELISTED_PHRASES = "user_whitelisted_phrases"
+        private const val KEY_AUTO_DETECTED_BANKING_APPS = "auto_detected_banking_apps"
         private const val DAY_MILLIS = 86_400_000L
     }
 
@@ -185,6 +186,10 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
     override var userWhitelistedApps: Set<String>
         get() = readStringSetCopy(KEY_USER_WHITELISTED_APPS)
         set(value) = writeStringSetCopy(KEY_USER_WHITELISTED_APPS, value)
+
+    override var autoDetectedBankingApps: Set<String>
+        get() = readStringSetCopy(KEY_AUTO_DETECTED_BANKING_APPS)
+        set(value) = writeStringSetCopy(KEY_AUTO_DETECTED_BANKING_APPS, value)
 
     override var customBlockedPhrases: Set<String>
         get() = readStringSetCopy(KEY_USER_BLOCKED_PHRASES)

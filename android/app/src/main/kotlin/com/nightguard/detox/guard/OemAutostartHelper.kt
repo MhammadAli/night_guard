@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import com.nightguard.detox.DetoxAccessibilityService
+import com.nightguard.detox.platform.accessibility.PermissionRequestGuard
 import java.util.Locale
 
 /**
@@ -20,7 +21,9 @@ object OemAutostartHelper {
     fun manufacturerDisplayName(): String = Build.MANUFACTURER.ifBlank { "Android" }
 
     fun openAutostartOrBatterySettings(context: Context): Boolean {
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
+        DetoxAccessibilityService.beginSettingPermissionRequest(
+            PermissionRequestGuard.OEM_SETTINGS_TIMEOUT_MS
+        )
 
         val candidates = buildManufacturerIntents(Build.MANUFACTURER.lowercase(Locale.ROOT))
         for (intent in candidates) {
@@ -43,7 +46,7 @@ object OemAutostartHelper {
         )
         val opened = tryStartActivity(context, appDetailsIntent)
         if (!opened) {
-            DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+            DetoxAccessibilityService.endSettingPermissionRequest()
         }
         return opened
     }

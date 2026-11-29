@@ -129,7 +129,7 @@ class ScreenGuardMethodCallHandler(
         pendingStartResult?.error("CANCELLED", "Superseded by another start request.", null)
         pendingStartResult = result
 
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = true
+        DetoxAccessibilityService.beginSettingPermissionRequest()
         val projectionManager =
             activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         try {
@@ -139,7 +139,7 @@ class ScreenGuardMethodCallHandler(
                 REQUEST_CODE_MEDIA_PROJECTION
             )
         } catch (e: Exception) {
-            DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+            DetoxAccessibilityService.endSettingPermissionRequest()
             pendingStartResult = null
             result.error(
                 "PROJECTION_PROMPT_FAILED",
@@ -151,7 +151,7 @@ class ScreenGuardMethodCallHandler(
 
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_CODE_MEDIA_PROJECTION) return false
-        DetoxAccessibilityService.isDoingSettingPermissionRequest = false
+        DetoxAccessibilityService.endSettingPermissionRequest()
 
         val result = pendingStartResult
         pendingStartResult = null

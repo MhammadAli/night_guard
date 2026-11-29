@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.domain.repository.DetoxSettingsRepository
+import com.nightguard.detox.platform.permission.BankingAppDetector
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -223,6 +224,10 @@ object ScreenGuardController {
 
     private fun startWithCapturerLocked(ctx: Context, newCapturer: ScreenFrameCapturer) {
         val preferences = DetoxPreferences(ctx)
+        BankingAppDetector.seedFromSettings(preferences)
+        scope.launch {
+            runCatching { BankingAppDetector.refreshAndPersist(ctx, preferences) }
+        }
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val judge = Tier2Judge(ctx)

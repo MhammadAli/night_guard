@@ -6,6 +6,7 @@ import android.content.Context
 import com.nightguard.detox.DetoxAccessibilityService
 import com.nightguard.detox.domain.repository.DetoxSettingsRepository
 import com.nightguard.detox.platform.accessibility.BrowserViewIdResolver
+import com.nightguard.detox.platform.permission.BankingAppDetector
 import java.util.Locale
 
 /**
@@ -162,6 +163,7 @@ class AppFilterGate(
             val pkg = packageName.trim().lowercase(Locale.ROOT)
 
             if (pkg in EXCLUDED_EXACT_PACKAGES) return false
+            if (BankingAppDetector.isProtectedBankingPackage(pkg)) return false
             if (EXCLUDED_SUBSTRINGS.any { pkg.contains(it) }) return false
 
             if (BrowserViewIdResolver.isSupportedBrowser(pkg) ||
@@ -179,6 +181,9 @@ class AppFilterGate(
 
     fun currentScanTargetPackage(): String? {
         val pkg = foregroundAppDetector.currentForegroundPackage()
+        if (BankingAppDetector.isProtectedBankingPackage(pkg, settings)) {
+            return null
+        }
         if (pkg != null && settings?.userWhitelistedApps?.contains(pkg) == true) {
             return null
         }
