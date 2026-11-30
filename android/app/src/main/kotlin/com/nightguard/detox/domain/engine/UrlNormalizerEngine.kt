@@ -80,7 +80,11 @@ object UrlNormalizerEngine {
         }
         domain = domain.removePrefix("www.")
 
-        return domain.ifEmpty { null }
+        if (domain.isEmpty() || domain.any { it.isWhitespace() } || !domain.contains('.')) {
+            return null
+        }
+
+        return domain
     }
 
     fun normalizeDomainStripped(rawInput: CharSequence?): String? {
@@ -93,6 +97,7 @@ object UrlNormalizerEngine {
         val domain = normalizeWebsiteDomain(rawUrlOrDomain) ?: return emptyList()
         val candidates = LinkedHashSet<String>()
 
+        candidates.add(domain)
         val fullStripped = stripNonAlphanumeric(domain)
         if (fullStripped.isNotEmpty()) {
             candidates.add(fullStripped)
@@ -102,6 +107,7 @@ object UrlNormalizerEngine {
         while (sub.contains('.')) {
             sub = sub.substringAfter('.')
             if (!sub.contains('.')) break
+            candidates.add(sub)
             val strippedSub = stripNonAlphanumeric(sub)
             if (strippedSub.isNotEmpty()) {
                 candidates.add(strippedSub)

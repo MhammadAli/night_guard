@@ -3,6 +3,7 @@ package com.nightguard.detox
 import com.nightguard.detox.domain.engine.ContentMatchingEngine
 import com.nightguard.detox.domain.model.BlockCategory
 import com.nightguard.detox.domain.repository.BlockedDomainRepository
+import com.nightguard.detox.platform.accessibility.BrowserContentInspector
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -270,5 +271,73 @@ class ContentMatchingEngineTest {
             "com.android.chrome"
         )
         assertTrue("Preview sheet restricted title must be blocked", titleResult.shouldBlock)
+    }
+
+    @Test
+    fun testUnnormalizedHyphenatedExceptionAndChromeHistoryRegression() {
+        val domainMap = mapOf(
+            "g-oogle.com" to BlockCategory.ADULT.bitFlag
+        )
+        ContentMatchingEngine.blockedDomainRepository = object : BlockedDomainRepository {
+            override fun findMatchingCategoryMask(
+                candidateStrippedDomains: List<String>,
+                activeCategoryMask: Long
+            ): Long {
+                for (candidate in candidateStrippedDomains) {
+                    val mask = domainMap[candidate] ?: continue
+                    if ((mask and activeCategoryMask) != 0L) {
+                        return mask
+                    }
+                }
+                return 0L
+            }
+        }
+
+        // Exact hyphenated domain and its subdomains are blocked
+        val directRes = ContentMatchingEngine.evaluateContent("https://g-oogle.com/", "com.android.chrome")
+        assertTrue(directRes.shouldBlock)
+        assertEquals("ADULT", directRes.category)
+
+        val subRes = ContentMatchingEngine.evaluateContent("https://m.g-oogle.com/videos", "com.android.chrome")
+        assertTrue(subRes.shouldBlock)
+        assertEquals("ADULT", subRes.category)
+
+        // Legitimate google.com, unrelated hyphenated domain, and Chrome History text are NOT blocked
+        assertFalse(ContentMatchingEngine.evaluateContent("https://www.google.com/", "com.android.chrome").shouldBlock)
+        assertFalse(ContentMatchingEngine.evaluateContent("https://my-g-oogle.com/", "com.android.chrome").shouldBlock)
+        assertFalse(
+            ContentMatchingEngine.evaluateContent(
+                "history clear browsing data... today - nov 30, 2026 alyx star - بحث google www.google.com",
+                "com.android.chrome"
+            ).shouldBlock
+        )
+    }
+
+    @Test
+    fun testBrowserHistoryAndDataCleanupScreenDetection() {
+        assertTrue(
+            BrowserContentInspector.isBrowserHistoryOrDataCleanupScreen(
+                "org.chromium.chrome.browser.history.HistoryActivity",
+                listOf("History")
+            )
+        )
+        assertTrue(
+            BrowserContentInspector.isBrowserHistoryOrDataCleanupScreen(
+                "android.widget.FrameLayout",
+                listOf("History", "Clear browsing data...", "Today - Nov 30, 2026")
+            )
+        )
+        assertTrue(
+            BrowserContentInspector.isBrowserHistoryOrDataCleanupScreen(
+                "android.widget.FrameLayout",
+                listOf("السجل", "محو بيانات التصفح...")
+            )
+        )
+        assertFalse(
+            BrowserContentInspector.isBrowserHistoryOrDataCleanupScreen(
+                "android.webkit.WebView",
+                listOf("Welcome to Example Site", "Search results")
+            )
+        )
     }
 }

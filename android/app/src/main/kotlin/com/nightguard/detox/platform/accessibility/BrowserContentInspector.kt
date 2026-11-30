@@ -33,6 +33,36 @@ class BrowserContentInspector(
         private const val MAX_COLLECTED_TEXTS = 25
         private const val MAX_TREE_DEPTH = 12
         private const val MAX_NODES_VISITED = 120
+
+        private val HISTORY_CLEANUP_CLASSES = listOf(
+            "HistoryActivity",
+            "ClearBrowsingData",
+            "DeleteBrowsingData",
+            "BrowsingData",
+            "SettingsActivity"
+        )
+
+        private val HISTORY_CLEANUP_HEADERS = listOf(
+            "clear browsing data",
+            "delete browsing data",
+            "محو بيانات التصفح",
+            "حذف بيانات التصفح"
+        )
+
+        internal fun isBrowserHistoryOrDataCleanupScreen(
+            className: String?,
+            headerTexts: List<String>
+        ): Boolean {
+            val cls = className ?: ""
+            if (HISTORY_CLEANUP_CLASSES.any { cls.contains(it, ignoreCase = true) }) {
+                return true
+            }
+            val topHeader = headerTexts
+                .take(6)
+                .joinToString(" ")
+                .lowercase(Locale.ROOT)
+            return HISTORY_CLEANUP_HEADERS.any { topHeader.contains(it) }
+        }
     }
 
     private val lastEvaluatedBySource = ConcurrentHashMap<String, Pair<String, Long>>()
@@ -79,7 +109,12 @@ class BrowserContentInspector(
                     onPreviewBlocked()
                     return
                 }
-                checkUrlInSupportedBrowsers(packageName, rootNode, windowsProvider())
+                checkUrlInSupportedBrowsers(
+                    packageName = packageName,
+                    rootNode = rootNode,
+                    windows = windowsProvider(),
+                    eventClassName = event.className?.toString()
+                )
                 return
             }
 
@@ -130,7 +165,8 @@ class BrowserContentInspector(
     private fun checkUrlInSupportedBrowsers(
         packageName: String,
         rootNode: AccessibilityNodeInfo,
-        windows: List<AccessibilityWindowInfo>?
+        windows: List<AccessibilityWindowInfo>?,
+        eventClassName: String? = null
     ) {
         val browserRoots = collectBrowserRoots(rootNode, packageName, windows)
         val hasPreviewSheet = inspectBrowserPreviewNodes(packageName, browserRoots)
@@ -169,6 +205,12 @@ class BrowserContentInspector(
                 val extractedTexts = mutableListOf<String>()
                 collectNodeTexts(root, extractedTexts, MAX_COLLECTED_TEXTS)
                 if (extractedTexts.isNotEmpty()) {
+                    if (!hasPreviewSheet &&
+                        !foundAddressBar &&
+                        isBrowserHistoryOrDataCleanupScreen(eventClassName, extractedTexts)
+                    ) {
+                        continue
+                    }
                     processExtractedContent(
                         extractedTexts.joinToString(" "),
                         packageName,

@@ -14,7 +14,7 @@ from pathlib import Path
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "android" / "app" / "src" / "main" / "assets"
 DB_PATH = ASSETS_DIR / "blocked_domains.db"
 GZIP_PATH = ASSETS_DIR / "blocked_domains.db.gzip"
-DB_USER_VERSION = 2
+DB_USER_VERSION = 3
 
 CATEGORIES = [
     ("adult", 1 << 0, "normalized_adult.txt"),
@@ -24,6 +24,18 @@ CATEGORIES = [
 ]
 
 NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
+
+# Specific hyphenated domains kept verbatim (un-normalized) to prevent collisions with safe domains.
+UNNORMALIZED_DOMAIN_EXCEPTIONS = {"g-oogle.com"}
+LEGACY_COLLISION_REPLACEMENTS = {"googlecom": "g-oogle.com"}
+
+
+def _normalize_domain_key(raw: str) -> str:
+    lower = raw.strip().lower()
+    if lower in UNNORMALIZED_DOMAIN_EXCEPTIONS:
+        return lower
+    cleaned = NON_ALNUM_RE.sub("", lower)
+    return LEGACY_COLLISION_REPLACEMENTS.get(cleaned, cleaned)
 
 
 def _load_existing_gzip_db(domains: dict[str, int]) -> int:
@@ -38,9 +50,9 @@ def _load_existing_gzip_db(domains: dict[str, int]) -> int:
         try:
             rows = conn.execute("SELECT domain, category_mask FROM blocked_domains;").fetchall()
             for domain, mask in rows:
-                cleaned = NON_ALNUM_RE.sub("", str(domain).strip().lower())
-                if cleaned:
-                    domains[cleaned] = domains.get(cleaned, 0) | int(mask)
+                key = _normalize_domain_key(str(domain))
+                if key:
+                    domains[key] = domains.get(key, 0) | int(mask)
             return len(rows)
         finally:
             conn.close()
@@ -70,10 +82,10 @@ def build_database() -> None:
         count = 0
         with source_path.open("r", encoding="utf-8", errors="ignore") as handle:
             for line in handle:
-                cleaned = NON_ALNUM_RE.sub("", line.strip().lower())
-                if not cleaned:
+                key = _normalize_domain_key(line)
+                if not key:
                     continue
-                domains[cleaned] = domains.get(cleaned, 0) | bit_flag
+                domains[key] = domains.get(key, 0) | bit_flag
                 count += 1
         per_category_counts[name] = count
 

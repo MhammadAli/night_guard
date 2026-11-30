@@ -22,7 +22,7 @@ class BlockedDomainsDatabase private constructor(
         private const val ASSET_NAME = "blocked_domains.db.gzip"
         private const val LEGACY_ASSET_NAME = "blocked_domains.db"
         private const val DB_FILE_NAME = "blocked_domains.db"
-        private const val EXPECTED_USER_VERSION = 2
+        private const val EXPECTED_USER_VERSION = 3
         private const val COPY_BUFFER_SIZE = 32 * 1024
         private const val LRU_MAX_ENTRIES = 64
 

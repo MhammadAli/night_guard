@@ -45,6 +45,15 @@ class UrlNormalizerEngineTest {
         assertNull(UrlNormalizerEngine.normalizeWebsiteDomain(""))
         assertNull(UrlNormalizerEngine.normalizeWebsiteDomain("   "))
         assertNull(UrlNormalizerEngine.normalizeWebsiteDomain(null))
+        assertNull(
+            UrlNormalizerEngine.normalizeWebsiteDomain(
+                "history clear browsing data... today - nov 30, 2026 www.google.com"
+            )
+        )
+        assertEquals(
+            "google.com",
+            UrlNormalizerEngine.normalizeWebsiteDomain("https://www.google.com/search?q=hello world")
+        )
     }
 
     @Test
@@ -70,12 +79,16 @@ class UrlNormalizerEngineTest {
     @Test
     fun testExtractCandidateStrippedHierarchy() {
         assertEquals(
-            listOf("mcdn0betcom", "cdn0betcom", "0betcom"),
+            listOf("m.cdn.0bet.com", "mcdn0betcom", "cdn.0bet.com", "cdn0betcom", "0bet.com", "0betcom"),
             UrlNormalizerEngine.extractCandidateStrippedHierarchy("https://m.cdn.0bet.com/play")
         )
         assertEquals(
-            listOf("00asia"),
+            listOf("00.asia", "00asia"),
             UrlNormalizerEngine.extractCandidateStrippedHierarchy("https://00.asia")
+        )
+        assertTrue(
+            UrlNormalizerEngine.extractCandidateStrippedHierarchy("https://m.g-oogle.com/v")
+                .contains("g-oogle.com")
         )
         assertTrue(UrlNormalizerEngine.extractCandidateStrippedHierarchy("").isEmpty())
     }
