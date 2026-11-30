@@ -65,6 +65,11 @@ abstract interface class DetoxPlatformDataSource {
     required String packageName,
     required bool add,
   });
+
+  Future<bool> cancelBlacklistRemoval({
+    required String itemType,
+    required String value,
+  });
 }
 
 /// MethodChannel / EventChannel implementation of [DetoxPlatformDataSource].
@@ -263,6 +268,18 @@ class MethodChannelDetoxDataSource implements DetoxPlatformDataSource {
       'packageName': packageName,
       'add': add,
     });
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> cancelBlacklistRemoval({
+    required String itemType,
+    required String value,
+  }) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'cancelBlacklistRemoval',
+      {'itemType': itemType, 'value': value},
+    );
     return result ?? false;
   }
 }

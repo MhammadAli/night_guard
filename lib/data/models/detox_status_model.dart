@@ -69,6 +69,19 @@ class DetoxStatusModel {
     return List<String>.unmodifiable(raw.whereType<String>());
   }
 
+  static Map<String, int> _millisMap(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, int>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      final value = (entry.value as num?)?.toInt();
+      if (key is String && value != null && value > 0) {
+        out[key] = value;
+      }
+    }
+    return Map<String, int>.unmodifiable(out);
+  }
+
   static int? _positiveMillisOrNull(Object? raw) {
     final value = (raw as num?)?.toInt();
     return (value != null && value > 0) ? value : null;
@@ -132,6 +145,18 @@ class DetoxStatusModel {
         blockedPhrases: _stringList(map['customBlockedPhrases']),
         whitelistedWords: _stringList(map['userWhitelistedKeywords']),
         whitelistedPhrases: _stringList(map['userWhitelistedPhrases']),
+        pendingBlockedAppsUnlockAtMillis: _millisMap(
+          map['pendingBlockedAppsUnlockAtMillis'],
+        ),
+        pendingBlockedDomainsUnlockAtMillis: _millisMap(
+          map['pendingBlockedDomainsUnlockAtMillis'],
+        ),
+        pendingBlockedWordsUnlockAtMillis: _millisMap(
+          map['pendingBlockedWordsUnlockAtMillis'],
+        ),
+        pendingBlockedPhrasesUnlockAtMillis: _millisMap(
+          map['pendingBlockedPhrasesUnlockAtMillis'],
+        ),
       ),
     );
   }

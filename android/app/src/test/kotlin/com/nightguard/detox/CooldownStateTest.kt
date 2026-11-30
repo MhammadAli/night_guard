@@ -48,4 +48,9 @@ class CooldownStateTest {
         assertEquals(0L, CooldownState.evaluateRemainingMs(reanchored, afterRebootWall, doneElapsed))
         assertNull(CooldownState.reanchor(reanchored, afterRebootWall, doneElapsed))
     }
+
+    @Test
+    fun `blacklist removal cooldown constant is 24 hours`() {
+        assertEquals(24L * 60L * 60L * 1_000L, CooldownState.BLACKLIST_REMOVAL_COOLDOWN_MS)
+    }
 }

@@ -53,6 +53,12 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         const val COOLDOWN_KEY_GAMBLING = "gambling"
         const val COOLDOWN_KEY_DATING = "dating"
 
+        const val BLACKLIST_TYPE_APP = "app"
+        const val BLACKLIST_TYPE_DOMAIN = "domain"
+        const val BLACKLIST_TYPE_WORD = "word"
+        const val BLACKLIST_TYPE_PHRASE = "phrase"
+        private const val KEY_PENDING_BLACKLIST_COOLDOWNS = "pending_blacklist_cooldown_ids"
+
         private val ALL_COOLDOWN_KEYS = listOf(
             COOLDOWN_KEY_PREVENT_UNINSTALL,
             COOLDOWN_KEY_DRUGS,
@@ -313,6 +319,40 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
                     }
                 }
             }
+
+            val pendingIds = readStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS)
+            if (pendingIds.isNotEmpty()) {
+                val updatedIds = HashSet(pendingIds)
+                var changed = false
+                for (id in pendingIds) {
+                    val anchor = readBlacklistAnchor(id)
+                    if (anchor == null) {
+                        updatedIds.remove(id)
+                        changed = true
+                        continue
+                    }
+                    val remaining = CooldownState.evaluateRemainingMs(anchor, nowWallMs, nowElapsedMs)
+                    if (remaining <= 0L) {
+                        clearBlacklistAnchor(id)
+                        updatedIds.remove(id)
+                        changed = true
+                        removeBlacklistItemById(id)
+                    } else if (nowElapsedMs < anchor.anchorElapsedMs) {
+                        val reanchored = CooldownState.reanchor(anchor, nowWallMs, nowElapsedMs)
+                        if (reanchored != null) {
+                            writeBlacklistAnchor(id, reanchored)
+                        } else {
+                            clearBlacklistAnchor(id)
+                            updatedIds.remove(id)
+                            changed = true
+                            removeBlacklistItemById(id)
+                        }
+                    }
+                }
+                if (changed) {
+                    writeStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS, updatedIds)
+                }
+            }
         }
     }
 
@@ -322,8 +362,144 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
     fun hasAnyPendingCooldown(nowWallMs: Long, nowElapsedMs: Long): Boolean {
         reconcileCooldowns(nowWallMs, nowElapsedMs)
         synchronized(cooldownLock) {
-            return ALL_COOLDOWN_KEYS.any { readAnchor(it) != null }
+            return ALL_COOLDOWN_KEYS.any { readAnchor(it) != null } ||
+                readStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS).isNotEmpty()
         }
+    }
+
+    override fun startBlacklistRemovalCooldown(itemType: String, value: String): Long =
+        startBlacklistRemovalCooldown(
+            itemType = itemType,
+            value = value,
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+
+    fun startBlacklistRemovalCooldown(
+        itemType: String,
+        value: String,
+        nowWallMs: Long,
+        nowElapsedMs: Long
+    ): Long {
+        val normalizedType = normalizeBlacklistItemType(itemType) ?: return 0L
+        val cleanValue = normalizeBlacklistValue(normalizedType, value) ?: return 0L
+        val id = "$normalizedType:$cleanValue"
+        reconcileCooldowns(nowWallMs, nowElapsedMs)
+        synchronized(cooldownLock) {
+            val existing = readBlacklistAnchor(id)?.let {
+                val rem = CooldownState.evaluateRemainingMs(it, nowWallMs, nowElapsedMs)
+                if (rem > 0L) nowWallMs + rem else 0L
+            } ?: 0L
+            if (existing > 0L) return existing
+
+            val anchor = CooldownState.start(
+                durationMs = CooldownState.BLACKLIST_REMOVAL_COOLDOWN_MS,
+                nowWallMs = nowWallMs,
+                nowElapsedMs = nowElapsedMs
+            )
+            writeBlacklistAnchor(id, anchor)
+            val ids = HashSet(readStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS)).apply { add(id) }
+            writeStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS, ids)
+            return nowWallMs + anchor.remainingAtAnchorMs
+        }
+    }
+
+    override fun cancelBlacklistRemovalCooldown(itemType: String, value: String) {
+        val normalizedType = normalizeBlacklistItemType(itemType) ?: return
+        val cleanValue = normalizeBlacklistValue(normalizedType, value) ?: return
+        val id = "$normalizedType:$cleanValue"
+        synchronized(cooldownLock) {
+            clearBlacklistAnchor(id)
+            val ids = HashSet(readStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS))
+            if (ids.remove(id)) {
+                writeStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS, ids)
+            }
+        }
+    }
+
+    override fun getPendingBlacklistRemovalUnlockAtMillis(itemType: String): Map<String, Long> =
+        getPendingBlacklistRemovalUnlockAtMillis(
+            itemType = itemType,
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+
+    fun getPendingBlacklistRemovalUnlockAtMillis(
+        itemType: String,
+        nowWallMs: Long,
+        nowElapsedMs: Long
+    ): Map<String, Long> {
+        val normalizedType = normalizeBlacklistItemType(itemType) ?: return emptyMap()
+        reconcileCooldowns(nowWallMs, nowElapsedMs)
+        synchronized(cooldownLock) {
+            val prefix = "$normalizedType:"
+            val pendingIds = readStringSetCopy(KEY_PENDING_BLACKLIST_COOLDOWNS)
+            if (pendingIds.isEmpty()) return emptyMap()
+            val out = LinkedHashMap<String, Long>()
+            for (id in pendingIds) {
+                if (!id.startsWith(prefix)) continue
+                val value = id.removePrefix(prefix)
+                val anchor = readBlacklistAnchor(id) ?: continue
+                val remaining = CooldownState.evaluateRemainingMs(anchor, nowWallMs, nowElapsedMs)
+                if (remaining > 0L) {
+                    out[value] = nowWallMs + remaining
+                }
+            }
+            return out
+        }
+    }
+
+    private fun normalizeBlacklistItemType(itemType: String): String? =
+        when (itemType.trim().lowercase(Locale.ROOT)) {
+            BLACKLIST_TYPE_APP -> BLACKLIST_TYPE_APP
+            BLACKLIST_TYPE_DOMAIN -> BLACKLIST_TYPE_DOMAIN
+            BLACKLIST_TYPE_WORD -> BLACKLIST_TYPE_WORD
+            BLACKLIST_TYPE_PHRASE -> BLACKLIST_TYPE_PHRASE
+            else -> null
+        }
+
+    private fun normalizeBlacklistValue(itemType: String, value: String): String? {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return null
+        return if (itemType == BLACKLIST_TYPE_APP) trimmed else trimmed.lowercase(Locale.ROOT)
+    }
+
+    private fun removeBlacklistItemById(id: String) {
+        val sep = id.indexOf(':')
+        if (sep <= 0 || sep >= id.length - 1) return
+        val itemType = id.substring(0, sep)
+        val value = id.substring(sep + 1)
+        when (itemType) {
+            BLACKLIST_TYPE_APP -> userBlockedApps = HashSet(userBlockedApps).apply { remove(value) }
+            BLACKLIST_TYPE_DOMAIN -> customUserBlockedWebsites = HashSet(customUserBlockedWebsites).apply { remove(value) }
+            BLACKLIST_TYPE_WORD -> customBlockedKeywords = HashSet(customBlockedKeywords).apply { remove(value) }
+            BLACKLIST_TYPE_PHRASE -> customBlockedPhrases = HashSet(customBlockedPhrases).apply { remove(value) }
+        }
+    }
+
+    private fun readBlacklistAnchor(id: String): CooldownState.CooldownAnchor? {
+        val remKey = "bl_cd_${id}_remaining_ms"
+        if (!prefs.contains(remKey)) return null
+        val remaining = prefs.getLong(remKey, 0L)
+        val wall = prefs.getLong("bl_cd_${id}_wall_ms", 0L)
+        val elapsed = prefs.getLong("bl_cd_${id}_elapsed_ms", 0L)
+        return CooldownState.CooldownAnchor(remaining, wall, elapsed)
+    }
+
+    private fun writeBlacklistAnchor(id: String, anchor: CooldownState.CooldownAnchor) {
+        prefs.edit()
+            .putLong("bl_cd_${id}_remaining_ms", anchor.remainingAtAnchorMs)
+            .putLong("bl_cd_${id}_wall_ms", anchor.anchorWallMs)
+            .putLong("bl_cd_${id}_elapsed_ms", anchor.anchorElapsedMs)
+            .apply()
+    }
+
+    private fun clearBlacklistAnchor(id: String) {
+        prefs.edit()
+            .remove("bl_cd_${id}_remaining_ms")
+            .remove("bl_cd_${id}_wall_ms")
+            .remove("bl_cd_${id}_elapsed_ms")
+            .apply()
     }
 
     private fun normalizeCategoryCooldownKey(category: String): String? {

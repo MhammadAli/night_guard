@@ -90,7 +90,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           label: 'Focus Window $n',
           startTime: const DayTime(hour: 13, minute: 0),
           endTime: const DayTime(hour: 15, minute: 0),
-          daysOfWeek: const {1, 2, 3, 4, 5},
+          daysOfWeek: DetoxScheduleWindow.weekdaysPreset,
           isEnabled: true,
         ),
       );
@@ -417,7 +417,6 @@ class _WindowEditorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     final durationLabel = TimeFormatter.formatDurationMinutes(
       window.durationInMinutes,
     );
@@ -506,7 +505,7 @@ class _WindowEditorCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              for (var d = 1; d <= 7; d++)
+              for (final d in DetoxScheduleWindow.displayDayOrder)
                 GestureDetector(
                   onTap: () => onToggleDay(d),
                   child: CircleAvatar(
@@ -515,9 +514,9 @@ class _WindowEditorCard extends StatelessWidget {
                         ? NightGuardColors.indigo
                         : NightGuardColors.canvas,
                     child: Text(
-                      dayLetters[d - 1],
+                      DetoxScheduleWindow.twoLetterDayNames[d - 1],
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: window.daysOfWeek.contains(d)
                             ? NightGuardColors.textPrimary
@@ -538,11 +537,11 @@ class _WindowEditorCard extends StatelessWidget {
               ),
               ActionChip(
                 label: const Text('Weekdays'),
-                onPressed: () => onPreset({1, 2, 3, 4, 5}),
+                onPressed: () => onPreset(DetoxScheduleWindow.weekdaysPreset),
               ),
               ActionChip(
                 label: const Text('Weekends'),
-                onPressed: () => onPreset({6, 7}),
+                onPressed: () => onPreset(DetoxScheduleWindow.weekendsPreset),
               ),
             ],
           ),

@@ -1,4 +1,4 @@
-/// Snapshot of user-managed blacklist/whitelist rules for apps, domains, and words/phrases.
+/// Snapshot of user-managed blacklist/whitelist rules and pending removal cooldowns.
 class CustomListsConfig {
   final List<String> blockedApps;
   final List<String> whitelistedApps;
@@ -8,6 +8,10 @@ class CustomListsConfig {
   final List<String> blockedPhrases;
   final List<String> whitelistedWords;
   final List<String> whitelistedPhrases;
+  final Map<String, int> pendingBlockedAppsUnlockAtMillis;
+  final Map<String, int> pendingBlockedDomainsUnlockAtMillis;
+  final Map<String, int> pendingBlockedWordsUnlockAtMillis;
+  final Map<String, int> pendingBlockedPhrasesUnlockAtMillis;
 
   const CustomListsConfig({
     this.blockedApps = const [],
@@ -18,6 +22,10 @@ class CustomListsConfig {
     this.blockedPhrases = const [],
     this.whitelistedWords = const [],
     this.whitelistedPhrases = const [],
+    this.pendingBlockedAppsUnlockAtMillis = const {},
+    this.pendingBlockedDomainsUnlockAtMillis = const {},
+    this.pendingBlockedWordsUnlockAtMillis = const {},
+    this.pendingBlockedPhrasesUnlockAtMillis = const {},
   });
 
   const CustomListsConfig.empty() : this();
@@ -41,6 +49,10 @@ class CustomListsConfig {
     List<String>? blockedPhrases,
     List<String>? whitelistedWords,
     List<String>? whitelistedPhrases,
+    Map<String, int>? pendingBlockedAppsUnlockAtMillis,
+    Map<String, int>? pendingBlockedDomainsUnlockAtMillis,
+    Map<String, int>? pendingBlockedWordsUnlockAtMillis,
+    Map<String, int>? pendingBlockedPhrasesUnlockAtMillis,
   }) {
     return CustomListsConfig(
       blockedApps: blockedApps ?? this.blockedApps,
@@ -51,6 +63,18 @@ class CustomListsConfig {
       blockedPhrases: blockedPhrases ?? this.blockedPhrases,
       whitelistedWords: whitelistedWords ?? this.whitelistedWords,
       whitelistedPhrases: whitelistedPhrases ?? this.whitelistedPhrases,
+      pendingBlockedAppsUnlockAtMillis:
+          pendingBlockedAppsUnlockAtMillis ??
+          this.pendingBlockedAppsUnlockAtMillis,
+      pendingBlockedDomainsUnlockAtMillis:
+          pendingBlockedDomainsUnlockAtMillis ??
+          this.pendingBlockedDomainsUnlockAtMillis,
+      pendingBlockedWordsUnlockAtMillis:
+          pendingBlockedWordsUnlockAtMillis ??
+          this.pendingBlockedWordsUnlockAtMillis,
+      pendingBlockedPhrasesUnlockAtMillis:
+          pendingBlockedPhrasesUnlockAtMillis ??
+          this.pendingBlockedPhrasesUnlockAtMillis,
     );
   }
 
@@ -59,6 +83,15 @@ class CustomListsConfig {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _mapEquals(Map<String, int> a, Map<String, int> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
     }
     return true;
   }
@@ -74,7 +107,23 @@ class CustomListsConfig {
         _listEquals(other.blockedWords, blockedWords) &&
         _listEquals(other.blockedPhrases, blockedPhrases) &&
         _listEquals(other.whitelistedWords, whitelistedWords) &&
-        _listEquals(other.whitelistedPhrases, whitelistedPhrases);
+        _listEquals(other.whitelistedPhrases, whitelistedPhrases) &&
+        _mapEquals(
+          other.pendingBlockedAppsUnlockAtMillis,
+          pendingBlockedAppsUnlockAtMillis,
+        ) &&
+        _mapEquals(
+          other.pendingBlockedDomainsUnlockAtMillis,
+          pendingBlockedDomainsUnlockAtMillis,
+        ) &&
+        _mapEquals(
+          other.pendingBlockedWordsUnlockAtMillis,
+          pendingBlockedWordsUnlockAtMillis,
+        ) &&
+        _mapEquals(
+          other.pendingBlockedPhrasesUnlockAtMillis,
+          pendingBlockedPhrasesUnlockAtMillis,
+        );
   }
 
   @override
@@ -87,5 +136,25 @@ class CustomListsConfig {
     Object.hashAll(blockedPhrases),
     Object.hashAll(whitelistedWords),
     Object.hashAll(whitelistedPhrases),
+    Object.hashAllUnordered(
+      pendingBlockedAppsUnlockAtMillis.entries.map(
+        (e) => Object.hash(e.key, e.value),
+      ),
+    ),
+    Object.hashAllUnordered(
+      pendingBlockedDomainsUnlockAtMillis.entries.map(
+        (e) => Object.hash(e.key, e.value),
+      ),
+    ),
+    Object.hashAllUnordered(
+      pendingBlockedWordsUnlockAtMillis.entries.map(
+        (e) => Object.hash(e.key, e.value),
+      ),
+    ),
+    Object.hashAllUnordered(
+      pendingBlockedPhrasesUnlockAtMillis.entries.map(
+        (e) => Object.hash(e.key, e.value),
+      ),
+    ),
   );
 }

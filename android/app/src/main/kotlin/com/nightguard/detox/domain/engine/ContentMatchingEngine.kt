@@ -36,6 +36,9 @@ object ContentMatchingEngine {
     private val defaultAdultPatterns: CompiledKeywordPatterns =
         compilePatterns(DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS)
 
+    private val defaultExactAdultPatterns: List<Regex> =
+        KeywordRuleNormalizer.buildExactWordRegex(DomainBlocklistCatalog.DEFAULT_EXACT_RESTRICTED_KEYWORDS)
+
     @Volatile
     private var customKeywordPatterns: CompiledKeywordPatterns = CompiledKeywordPatterns(emptyList(), emptyList())
 
@@ -85,7 +88,9 @@ object ContentMatchingEngine {
     fun isBuiltInRestrictedKeyword(rawInput: String): Boolean {
         val entry = KeywordRuleNormalizer.normalizeInput(rawInput) ?: return false
         val rawLower = rawInput.trim().lowercase(Locale.ROOT)
-        return DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS.any { builtin ->
+        val builtInAll = DomainBlocklistCatalog.DEFAULT_RESTRICTED_KEYWORDS +
+            DomainBlocklistCatalog.DEFAULT_EXACT_RESTRICTED_KEYWORDS
+        return builtInAll.any { builtin ->
             val bEntry = KeywordRuleNormalizer.normalizeInput(builtin) ?: return@any false
             bEntry.value == entry.value || builtin.equals(rawLower, ignoreCase = true)
         }
@@ -290,6 +295,8 @@ object ContentMatchingEngine {
                     candidateDomains = candidateDomains,
                     isWhiteSpaceAllow = isWhiteSpaceAllow
                 )?.let { return it }
+
+                findKeywordMatch(decodedText, defaultExactAdultPatterns)?.let { return it }
             }
 
             if (customRules.blockedWordRegexes.isNotEmpty()) {

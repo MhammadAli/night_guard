@@ -76,4 +76,9 @@ abstract interface class DetoxRepository {
     required String packageName,
     required bool add,
   });
+
+  Future<void> cancelBlacklistRemoval({
+    required String itemType,
+    required String value,
+  });
 }

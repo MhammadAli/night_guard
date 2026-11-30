@@ -3,6 +3,10 @@ import 'day_time.dart';
 /// Represents a configurable scheduled detox window with weekday selection.
 class DetoxScheduleWindow {
   static const List<int> allDays = [1, 2, 3, 4, 5, 6, 7];
+  static const List<int> displayDayOrder = [7, 1, 2, 3, 4, 5, 6];
+  static const Set<int> weekdaysPreset = {7, 1, 2, 3, 4}; // Sun - Thu
+  static const Set<int> weekendsPreset = {5, 6}; // Fri - Sat
+
   static const List<String> shortDayNames = [
     'Mon',
     'Tue',
@@ -11,6 +15,16 @@ class DetoxScheduleWindow {
     'Fri',
     'Sat',
     'Sun',
+  ];
+
+  static const List<String> twoLetterDayNames = [
+    'Mo',
+    'Tu',
+    'We',
+    'Th',
+    'Fr',
+    'Sa',
+    'Su',
   ];
 
   final String id;
@@ -39,20 +53,20 @@ class DetoxScheduleWindow {
   }
 
   String get daysSummary {
-    final sorted = daysOfWeek.where((d) => d >= 1 && d <= 7).toList()..sort();
-    if (sorted.length == 7) return 'Every day';
-    if (sorted.length == 5 &&
-        sorted.contains(1) &&
-        sorted.contains(2) &&
-        sorted.contains(3) &&
-        sorted.contains(4) &&
-        sorted.contains(5)) {
+    final clean = daysOfWeek.where((d) => d >= 1 && d <= 7).toSet();
+    if (clean.length == 7) return 'Every day';
+    if (clean.length == weekdaysPreset.length &&
+        clean.containsAll(weekdaysPreset)) {
       return 'Weekdays';
     }
-    if (sorted.length == 2 && sorted.contains(6) && sorted.contains(7)) {
+    if (clean.length == weekendsPreset.length &&
+        clean.containsAll(weekendsPreset)) {
       return 'Weekends';
     }
-    return sorted.map((d) => shortDayNames[d - 1]).join(', ');
+    return displayDayOrder
+        .where(clean.contains)
+        .map((d) => shortDayNames[d - 1])
+        .join(', ');
   }
 
   DetoxScheduleWindow copyWith({

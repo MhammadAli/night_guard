@@ -23,4 +23,9 @@ internal object DomainBlocklistCatalog {
         "brazzers", "chaturbate", "livejasmin", "xvideos", "xnxx",
         "sex video", "sex tape", "strip club"
     )
+
+    // Words matched strictly on Unicode word boundaries only (never as substrings).
+    val DEFAULT_EXACT_RESTRICTED_KEYWORDS = listOf(
+        "سكس"
+    )
 }

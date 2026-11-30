@@ -94,4 +94,10 @@ interface DetoxSettingsRepository {
     fun reconcileCooldowns() {}
 
     fun hasAnyPendingCooldown(): Boolean = false
+
+    fun startBlacklistRemovalCooldown(itemType: String, value: String): Long = 0L
+
+    fun cancelBlacklistRemovalCooldown(itemType: String, value: String) {}
+
+    fun getPendingBlacklistRemovalUnlockAtMillis(itemType: String): Map<String, Long> = emptyMap()
 }

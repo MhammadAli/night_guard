@@ -305,4 +305,24 @@ class DetoxRepositoryImpl implements DetoxRepository {
       throw DetoxException(e.message ?? 'Failed to update app rule.');
     }
   }
+
+  @override
+  Future<void> cancelBlacklistRemoval({
+    required String itemType,
+    required String value,
+  }) async {
+    try {
+      final ok = await _dataSource.cancelBlacklistRemoval(
+        itemType: itemType,
+        value: value,
+      );
+      if (!ok) {
+        throw const DetoxException('Failed to cancel removal timer.');
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(e.message ?? 'Failed to cancel removal timer.');
+    }
+  }
 }

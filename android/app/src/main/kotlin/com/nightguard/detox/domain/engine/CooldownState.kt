@@ -6,6 +6,7 @@ package com.nightguard.detox.domain.engine
  */
 object CooldownState {
     const val CATEGORY_DISABLE_COOLDOWN_MS: Long = 24L * 60L * 60L * 1_000L
+    const val BLACKLIST_REMOVAL_COOLDOWN_MS: Long = 24L * 60L * 60L * 1_000L
     const val PREVENT_UNINSTALL_COOLDOWN_MS: Long = 72L * 60L * 60L * 1_000L
 
     data class CooldownAnchor(

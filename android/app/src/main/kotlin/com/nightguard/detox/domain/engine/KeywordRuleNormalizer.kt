@@ -44,7 +44,7 @@ object KeywordRuleNormalizer {
         cleanWords.chunked(100).forEach { chunk ->
             val alternation = chunk.joinToString("|") { Regex.escape(it) }
             regexes.add(
-                Regex("(?<![\\p{L}\\p{N}_])($alternation)(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
+                Regex("(?<![\\p{L}\\p{N}\\p{M}_])($alternation)(?![\\p{L}\\p{N}\\p{M}_])", RegexOption.IGNORE_CASE)
             )
         }
         return regexes

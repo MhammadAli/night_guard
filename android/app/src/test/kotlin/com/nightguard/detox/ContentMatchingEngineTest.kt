@@ -340,4 +340,38 @@ class ContentMatchingEngineTest {
             )
         )
     }
+
+    @Test
+    fun testExactArabicProhibitedKeywordMatchesWithoutSubstringFalsePositives() {
+        assertTrue(ContentMatchingEngine.isBuiltInRestrictedKeyword("سكس"))
+
+        val shouldBlockInputs = listOf(
+            "سكس",
+            "بحث عن سكس مجاني",
+            "https://www.google.com/search?q=سكس&safe=active",
+            "https://www.google.com/search?q=%D8%B3%D9%83%D8%B3+%D8%B9%D8%B1%D8%A8%D9%8A&safe=active",
+            "كلمة (سكس) هنا"
+        )
+        for (input in shouldBlockInputs) {
+            val result = ContentMatchingEngine.evaluateContent(input, "com.android.chrome")
+            assertTrue("Expected exact Arabic keyword to block: $input", result.shouldBlock)
+            assertEquals("ADULT_KEYWORD", result.category)
+        }
+
+        // Benign Arabic words containing the 3 letters "سكس" as a substring must NOT block
+        // even when whitespace-evasion mode is enabled.
+        ContentMatchingEngine.overrideWhiteSpaceAllow = false
+        val safeArabicWords = listOf(
+            "كسكس",
+            "الكسكس المغربي",
+            "سكسونيا",
+            "سكسوكة",
+            "أنجلوسكسوني",
+            "تكسكس"
+        )
+        for (input in safeArabicWords) {
+            val result = ContentMatchingEngine.evaluateContent(input, "com.android.chrome")
+            assertFalse("Expected benign Arabic word not to false-positive: $input", result.shouldBlock)
+        }
+    }
 }

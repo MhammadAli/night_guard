@@ -120,6 +120,9 @@ class _StubDetoxRepository implements DetoxRepository {
   Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
 
   @override
+  Future<void> cancelBlacklistRemoval({required String itemType, required String value}) async {}
+
+  @override
   Future<void> startQuickFocus(int durationMinutes) async {
     quickFocusMinutesStarted = durationMinutes;
   }

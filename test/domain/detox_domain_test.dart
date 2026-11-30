@@ -102,6 +102,9 @@ class _FakeDetoxRepository implements DetoxRepository {
   Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
 
   @override
+  Future<void> cancelBlacklistRemoval({required String itemType, required String value}) async {}
+
+  @override
   Future<void> startQuickFocus(int durationMinutes) async {}
 }
 
@@ -259,16 +262,25 @@ void main() {
   });
 
   group('DetoxScheduleWindow & CustomListsConfig', () {
-    test('formats daysSummary presets and serializes cleanly', () {
+    test('formats Arab weekdays (Sun-Thu) and weekends (Fri-Sat) presets and serializes cleanly', () {
       const weekdays = DetoxScheduleWindow(
         id: 'w1',
         label: 'Work Focus',
         startTime: DayTime(hour: 9, minute: 0),
         endTime: DayTime(hour: 17, minute: 0),
-        daysOfWeek: {1, 2, 3, 4, 5},
+        daysOfWeek: DetoxScheduleWindow.weekdaysPreset,
       );
       expect(weekdays.daysSummary, 'Weekdays');
       expect(weekdays.isValid, isTrue);
+
+      const weekends = DetoxScheduleWindow(
+        id: 'w2',
+        label: 'Weekend Focus',
+        startTime: DayTime(hour: 23, minute: 0),
+        endTime: DayTime(hour: 8, minute: 0),
+        daysOfWeek: DetoxScheduleWindow.weekendsPreset,
+      );
+      expect(weekends.daysSummary, 'Weekends');
 
       final roundTrip = DetoxScheduleWindow.fromMap(weekdays.toMap());
       expect(roundTrip, weekdays);

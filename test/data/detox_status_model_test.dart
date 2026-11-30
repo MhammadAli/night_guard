@@ -59,6 +59,10 @@ void main() {
         'isOnboardingCompleted': false,
         'userBlockedApps': ['com.example.badapp'],
         'customBlockedPhrases': ['badphrase'],
+        'pendingBlockedAppsUnlockAtMillis': {'com.example.badapp': 1700000086400},
+        'pendingBlockedDomainsUnlockAtMillis': {'badsite.com': 1700000086500},
+        'pendingBlockedWordsUnlockAtMillis': {'badword': 1700000086600},
+        'pendingBlockedPhrasesUnlockAtMillis': {'badphrase': 1700000086700},
       });
 
       final entity = model.toEntity();
@@ -82,6 +86,18 @@ void main() {
       expect(entity.isOnboardingCompleted, isFalse);
       expect(entity.customLists.blockedApps, ['com.example.badapp']);
       expect(entity.customLists.blockedPhrases, ['badphrase']);
+      expect(entity.customLists.pendingBlockedAppsUnlockAtMillis, {
+        'com.example.badapp': 1700000086400,
+      });
+      expect(entity.customLists.pendingBlockedDomainsUnlockAtMillis, {
+        'badsite.com': 1700000086500,
+      });
+      expect(entity.customLists.pendingBlockedWordsUnlockAtMillis, {
+        'badword': 1700000086600,
+      });
+      expect(entity.customLists.pendingBlockedPhrasesUnlockAtMillis, {
+        'badphrase': 1700000086700,
+      });
     });
   });
 }

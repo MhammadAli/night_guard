@@ -168,7 +168,19 @@ class DetoxMethodCallHandler(
                         "customBlockedKeywords" to prefs.customBlockedKeywords.sorted(),
                         "customBlockedPhrases" to prefs.customBlockedPhrases.sorted(),
                         "userWhitelistedKeywords" to prefs.userWhitelistedKeywords.sorted(),
-                        "userWhitelistedPhrases" to prefs.userWhitelistedPhrases.sorted()
+                        "userWhitelistedPhrases" to prefs.userWhitelistedPhrases.sorted(),
+                        "pendingBlockedAppsUnlockAtMillis" to prefs.getPendingBlacklistRemovalUnlockAtMillis(
+                            DetoxPreferences.BLACKLIST_TYPE_APP
+                        ),
+                        "pendingBlockedDomainsUnlockAtMillis" to prefs.getPendingBlacklistRemovalUnlockAtMillis(
+                            DetoxPreferences.BLACKLIST_TYPE_DOMAIN
+                        ),
+                        "pendingBlockedWordsUnlockAtMillis" to prefs.getPendingBlacklistRemovalUnlockAtMillis(
+                            DetoxPreferences.BLACKLIST_TYPE_WORD
+                        ),
+                        "pendingBlockedPhrasesUnlockAtMillis" to prefs.getPendingBlacklistRemovalUnlockAtMillis(
+                            DetoxPreferences.BLACKLIST_TYPE_PHRASE
+                        )
                     )
                     result.success(state)
                 }
@@ -307,10 +319,16 @@ class DetoxMethodCallHandler(
                                     )
                                     return@withContext
                                 }
+                                if (prefs.customUserBlockedWebsites.contains(normalized)) {
+                                    result.error(
+                                        "BLACKLISTED_ITEM",
+                                        "Remove '$normalized' from your Blacklist first (24-hour waiting period applies) before whitelisting it.",
+                                        null
+                                    )
+                                    return@withContext
+                                }
                                 val wl = HashSet(prefs.userWebsiteWhitelist).apply { add(normalized) }
-                                val bl = HashSet(prefs.customUserBlockedWebsites).apply { remove(normalized) }
                                 prefs.userWebsiteWhitelist = wl
-                                prefs.customUserBlockedWebsites = bl
                                 result.success(true)
                             } else {
                                 if (bannedCat != null) {
@@ -321,6 +339,7 @@ class DetoxMethodCallHandler(
                                     )
                                     return@withContext
                                 }
+                                prefs.cancelBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_DOMAIN, normalized)
                                 val bl = HashSet(prefs.customUserBlockedWebsites).apply { add(normalized) }
                                 val wl = HashSet(prefs.userWebsiteWhitelist).apply { remove(normalized) }
                                 prefs.customUserBlockedWebsites = bl
@@ -333,6 +352,7 @@ class DetoxMethodCallHandler(
 
                 "removeCustomDomain" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     val listType = call.argument<String>("listType") ?: "blacklist"
                     val rawDomain = call.argument<String>("domain") ?: ""
                     val normalized = UrlNormalizerEngine.normalizeWebsiteDomain(rawDomain) ?: rawDomain.trim().lowercase()
@@ -342,14 +362,15 @@ class DetoxMethodCallHandler(
                     }
                     if (listType == "whitelist") {
                         prefs.userWebsiteWhitelist = HashSet(prefs.userWebsiteWhitelist).apply { remove(normalized) }
-                    } else {
-                        prefs.customUserBlockedWebsites = HashSet(prefs.customUserBlockedWebsites).apply { remove(normalized) }
+                    } else if (prefs.customUserBlockedWebsites.contains(normalized)) {
+                        prefs.startBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_DOMAIN, normalized)
                     }
                     result.success(true)
                 }
 
                 "addCustomWord" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     val listType = call.argument<String>("listType") ?: "blacklist"
                     val rawInput = call.argument<String>("input") ?: ""
                     val entry = KeywordRuleNormalizer.normalizeInput(rawInput)
@@ -366,18 +387,31 @@ class DetoxMethodCallHandler(
                             result.error("RESTRICTED_KEYWORD", "Cannot whitelist a built-in restricted keyword.", null)
                             return
                         }
+                        val isBlacklisted = if (entry.isPhrase) {
+                            prefs.customBlockedPhrases.contains(entry.value)
+                        } else {
+                            prefs.customBlockedKeywords.contains(entry.value)
+                        }
+                        if (isBlacklisted) {
+                            result.error(
+                                "BLACKLISTED_ITEM",
+                                "Remove this item from your Blacklist first (24-hour waiting period applies) before whitelisting it.",
+                                null
+                            )
+                            return
+                        }
                         if (entry.isPhrase) {
                             prefs.userWhitelistedPhrases = HashSet(prefs.userWhitelistedPhrases).apply { add(entry.value) }
-                            prefs.customBlockedPhrases = HashSet(prefs.customBlockedPhrases).apply { remove(entry.value) }
                         } else {
                             prefs.userWhitelistedKeywords = HashSet(prefs.userWhitelistedKeywords).apply { add(entry.value) }
-                            prefs.customBlockedKeywords = HashSet(prefs.customBlockedKeywords).apply { remove(entry.value) }
                         }
                     } else {
                         if (entry.isPhrase) {
+                            prefs.cancelBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_PHRASE, entry.value)
                             prefs.customBlockedPhrases = HashSet(prefs.customBlockedPhrases).apply { add(entry.value) }
                             prefs.userWhitelistedPhrases = HashSet(prefs.userWhitelistedPhrases).apply { remove(entry.value) }
                         } else {
+                            prefs.cancelBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_WORD, entry.value)
                             prefs.customBlockedKeywords = HashSet(prefs.customBlockedKeywords).apply { add(entry.value) }
                             prefs.userWhitelistedKeywords = HashSet(prefs.userWhitelistedKeywords).apply { remove(entry.value) }
                         }
@@ -393,6 +427,7 @@ class DetoxMethodCallHandler(
 
                 "removeCustomWord" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     val listType = call.argument<String>("listType") ?: "blacklist"
                     val value = (call.argument<String>("value") ?: "").trim().lowercase()
                     val isPhrase = call.argument<Boolean>("isPhrase") ?: false
@@ -408,9 +443,13 @@ class DetoxMethodCallHandler(
                         }
                     } else {
                         if (isPhrase) {
-                            prefs.customBlockedPhrases = HashSet(prefs.customBlockedPhrases).apply { remove(value) }
+                            if (prefs.customBlockedPhrases.contains(value)) {
+                                prefs.startBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_PHRASE, value)
+                            }
                         } else {
-                            prefs.customBlockedKeywords = HashSet(prefs.customBlockedKeywords).apply { remove(value) }
+                            if (prefs.customBlockedKeywords.contains(value)) {
+                                prefs.startBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_WORD, value)
+                            }
                         }
                     }
                     result.success(true)
@@ -418,6 +457,7 @@ class DetoxMethodCallHandler(
 
                 "setAppRule" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     val listType = call.argument<String>("listType") ?: "blacklist"
                     val packageName = (call.argument<String>("packageName") ?: "").trim()
                     val add = call.argument<Boolean>("add") ?: true
@@ -433,21 +473,39 @@ class DetoxMethodCallHandler(
                     val allowed = HashSet(prefs.userWhitelistedApps)
                     if (listType == "whitelist") {
                         if (add) {
+                            if (blocked.contains(packageName)) {
+                                result.error(
+                                    "BLACKLISTED_ITEM",
+                                    "Remove this app from your Blacklist first (24-hour waiting period applies) before whitelisting it.",
+                                    null
+                                )
+                                return
+                            }
                             allowed.add(packageName)
-                            blocked.remove(packageName)
+                            prefs.userWhitelistedApps = allowed
                         } else {
                             allowed.remove(packageName)
+                            prefs.userWhitelistedApps = allowed
                         }
                     } else {
                         if (add) {
+                            prefs.cancelBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_APP, packageName)
                             blocked.add(packageName)
                             allowed.remove(packageName)
-                        } else {
-                            blocked.remove(packageName)
+                            prefs.userBlockedApps = blocked
+                            prefs.userWhitelistedApps = allowed
+                        } else if (blocked.contains(packageName)) {
+                            prefs.startBlacklistRemovalCooldown(DetoxPreferences.BLACKLIST_TYPE_APP, packageName)
                         }
                     }
-                    prefs.userBlockedApps = blocked
-                    prefs.userWhitelistedApps = allowed
+                    result.success(true)
+                }
+
+                "cancelBlacklistRemoval" -> {
+                    prefs.reconcileCooldowns()
+                    val itemType = call.argument<String>("itemType") ?: ""
+                    val value = call.argument<String>("value") ?: ""
+                    prefs.cancelBlacklistRemovalCooldown(itemType, value)
                     result.success(true)
                 }
 

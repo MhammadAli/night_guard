@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/night_guard_colors.dart';
+import '../../../core/utils/time_formatter.dart';
 import '../../../core/widgets/info_banner.dart';
 import '../../../core/widgets/surface_card.dart';
 import '../../../domain/entities/custom_lists_config.dart';
@@ -47,6 +48,33 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
     });
   }
 
+  Future<bool> _confirmBlacklistRemoval(
+    BuildContext context, {
+    required String itemLabel,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: NightGuardColors.surface,
+        title: const Text('Remove from Blacklist?'),
+        content: Text(
+          'To prevent impulsive changes, "$itemLabel" will stay blocked for 24 hours before being removed automatically. You can cancel anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep Blocked'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Start 24h Timer'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _openAppPicker(CustomListsConfig lists) async {
     final cubit = context.read<DetoxCubit>();
     final appsFuture = cubit.getInstalledApps();
@@ -65,6 +93,11 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         selectedPackages: _listMode == 'whitelist'
             ? lists.whitelistedApps.toSet()
             : lists.blockedApps.toSet(),
+        pendingRemovalPackages: _listMode == 'blacklist'
+            ? lists.pendingBlockedAppsUnlockAtMillis
+            : const {},
+        confirmBlacklistRemoval: (appLabel) =>
+            _confirmBlacklistRemoval(ctx, itemLabel: appLabel),
         onToggleApp: (pkg, add) async {
           final err = await cubit.setAppRule(
             listType: _listMode,
@@ -74,6 +107,7 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
           if (err != null && mounted) {
             _setFeedback(err, isError: true);
           }
+          return err == null;
         },
       ),
     );
@@ -121,6 +155,88 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
             ? 'Added phrase rule: "$raw"'
             : 'Added whole-word rule: "${saved.normalized}"',
       );
+    }
+  }
+
+  Future<void> _removeApp(String pkg) async {
+    if (_listMode == 'blacklist') {
+      final confirmed = await _confirmBlacklistRemoval(
+        context,
+        itemLabel: pkg,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    final err = await context.read<DetoxCubit>().setAppRule(
+      listType: _listMode,
+      packageName: pkg,
+      add: false,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      _setFeedback(err, isError: true);
+    } else if (_listMode == 'blacklist') {
+      _setFeedback('24-hour removal timer started for $pkg.');
+    }
+  }
+
+  Future<void> _removeWordOrPhrase({
+    required String value,
+    required bool isPhrase,
+  }) async {
+    if (_listMode == 'blacklist') {
+      final confirmed = await _confirmBlacklistRemoval(
+        context,
+        itemLabel: value,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    final err = await context.read<DetoxCubit>().removeCustomWord(
+      listType: _listMode,
+      value: value,
+      isPhrase: isPhrase,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      _setFeedback(err, isError: true);
+    } else if (_listMode == 'blacklist') {
+      _setFeedback('24-hour removal timer started for "$value".');
+    }
+  }
+
+  Future<void> _removeDomain(String domain) async {
+    if (_listMode == 'blacklist') {
+      final confirmed = await _confirmBlacklistRemoval(
+        context,
+        itemLabel: domain,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    final err = await context.read<DetoxCubit>().removeCustomDomain(
+      listType: _listMode,
+      domain: domain,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      _setFeedback(err, isError: true);
+    } else if (_listMode == 'blacklist') {
+      _setFeedback('24-hour removal timer started for $domain.');
+    }
+  }
+
+  Future<void> _cancelPendingRemoval({
+    required String itemType,
+    required String value,
+    required String label,
+  }) async {
+    final err = await context.read<DetoxCubit>().cancelBlacklistRemoval(
+      itemType: itemType,
+      value: value,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      _setFeedback(err, isError: true);
+    } else {
+      _setFeedback('Canceled removal timer for "$label".');
     }
   }
 
@@ -238,7 +354,7 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         InfoBanner(
           message: _listMode == 'whitelist'
               ? 'Whitelisted apps are excluded from AI Screen Guard and text scanning.'
-              : 'Blacklisted apps are immediately blocked whenever you try to open them.',
+              : 'Blacklisted apps are immediately blocked whenever you try to open them. Removing takes 24 hours.',
           accentColor: NightGuardColors.indigoSoft,
         ),
         const SizedBox(height: 14),
@@ -262,43 +378,17 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
           )
         else
           for (final pkg in activeList) ...[
-            SurfaceCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              borderRadius: 14,
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.android_rounded,
-                    size: 20,
-                    color: NightGuardColors.gold,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      pkg,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: NightGuardColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: NightGuardColors.crimson,
-                    ),
-                    onPressed: () async {
-                      final err = await context.read<DetoxCubit>().setAppRule(
-                        listType: _listMode,
-                        packageName: pkg,
-                        add: false,
-                      );
-                      if (err != null && mounted) {
-                        _setFeedback(err, isError: true);
-                      }
-                    },
-                  ),
-                ],
+            _BlacklistRuleCard(
+              icon: Icons.android_rounded,
+              label: pkg,
+              unlockAtMillis: _listMode == 'blacklist'
+                  ? lists.pendingBlockedAppsUnlockAtMillis[pkg]
+                  : null,
+              onRemove: () => _removeApp(pkg),
+              onCancelRemoval: () => _cancelPendingRemoval(
+                itemType: 'app',
+                value: pkg,
+                label: pkg,
               ),
             ),
             const SizedBox(height: 8),
@@ -320,9 +410,10 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
       children: [
         _buildModeSwitch(),
         const SizedBox(height: 12),
-        const InfoBanner(
-          message:
-              'Tip: Multi-word phrases (e.g. "adult video") help avoid accidental blocks. Single words match only as whole words.',
+        InfoBanner(
+          message: _listMode == 'blacklist'
+              ? 'Multi-word phrases help avoid accidental blocks. Single words match only as whole words. Removing takes 24 hours.'
+              : 'Tip: Multi-word phrases (e.g. "adult video") help avoid accidental blocks. Single words match only as whole words.',
           accentColor: NightGuardColors.gold,
         ),
         const SizedBox(height: 14),
@@ -352,38 +443,42 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
             style: TextStyle(color: NightGuardColors.textSecondary),
           )
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final p in phrases)
-                InputChip(
-                  label: Text('Phrase: $p'),
-                  onDeleted: () async {
-                    final err = await context.read<DetoxCubit>().removeCustomWord(
-                      listType: _listMode,
-                      value: p,
-                      isPhrase: true,
-                    );
-                    if (err != null && mounted) {
-                      _setFeedback(err, isError: true);
-                    }
-                  },
+              for (final p in phrases) ...[
+                _BlacklistRuleCard(
+                  icon: Icons.short_text_rounded,
+                  label: 'Phrase: $p',
+                  unlockAtMillis: _listMode == 'blacklist'
+                      ? lists.pendingBlockedPhrasesUnlockAtMillis[p]
+                      : null,
+                  onRemove: () => _removeWordOrPhrase(value: p, isPhrase: true),
+                  onCancelRemoval: () => _cancelPendingRemoval(
+                    itemType: 'phrase',
+                    value: p,
+                    label: p,
+                  ),
                 ),
-              for (final w in words)
-                InputChip(
-                  label: Text('Word: $w'),
-                  onDeleted: () async {
-                    final err = await context.read<DetoxCubit>().removeCustomWord(
-                      listType: _listMode,
-                      value: w,
-                      isPhrase: false,
-                    );
-                    if (err != null && mounted) {
-                      _setFeedback(err, isError: true);
-                    }
-                  },
+                const SizedBox(height: 8),
+              ],
+              for (final w in words) ...[
+                _BlacklistRuleCard(
+                  icon: Icons.text_fields_rounded,
+                  label: 'Word: $w',
+                  unlockAtMillis: _listMode == 'blacklist'
+                      ? lists.pendingBlockedWordsUnlockAtMillis[w]
+                      : null,
+                  onRemove: () =>
+                      _removeWordOrPhrase(value: w, isPhrase: false),
+                  onCancelRemoval: () => _cancelPendingRemoval(
+                    itemType: 'word',
+                    value: w,
+                    label: w,
+                  ),
                 ),
+                const SizedBox(height: 8),
+              ],
             ],
           ),
       ],
@@ -402,8 +497,8 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         const SizedBox(height: 12),
         InfoBanner(
           message: _listMode == 'whitelist'
-              ? 'Domains already covered by active built-in protection cannot be whitelisted.'
-              : 'Add specific websites you want blocked across browsers.',
+              ? 'Domains already covered by active built-in protection or your Blacklist cannot be whitelisted.'
+              : 'Add specific websites you want blocked across browsers. Removing takes 24 hours.',
           accentColor: NightGuardColors.indigoSoft,
         ),
         const SizedBox(height: 14),
@@ -434,25 +529,125 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
             style: TextStyle(color: NightGuardColors.textSecondary),
           )
         else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final domain in domains)
-                InputChip(
-                  label: Text(domain),
-                  onDeleted: () async {
-                    final err = await context
-                        .read<DetoxCubit>()
-                        .removeCustomDomain(listType: _listMode, domain: domain);
-                    if (err != null && mounted) {
-                      _setFeedback(err, isError: true);
-                    }
-                  },
+              for (final domain in domains) ...[
+                _BlacklistRuleCard(
+                  icon: Icons.language_rounded,
+                  label: domain,
+                  unlockAtMillis: _listMode == 'blacklist'
+                      ? lists.pendingBlockedDomainsUnlockAtMillis[domain]
+                      : null,
+                  onRemove: () => _removeDomain(domain),
+                  onCancelRemoval: () => _cancelPendingRemoval(
+                    itemType: 'domain',
+                    value: domain,
+                    label: domain,
+                  ),
                 ),
+                const SizedBox(height: 8),
+              ],
             ],
           ),
       ],
+    );
+  }
+}
+
+class _BlacklistRuleCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final int? unlockAtMillis;
+  final VoidCallback onRemove;
+  final VoidCallback onCancelRemoval;
+
+  const _BlacklistRuleCard({
+    required this.icon,
+    required this.label,
+    required this.unlockAtMillis,
+    required this.onRemove,
+    required this.onCancelRemoval,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCooldown = unlockAtMillis != null && unlockAtMillis! > 0;
+    return SurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      borderRadius: 14,
+      borderColor: hasCooldown
+          ? NightGuardColors.amber.withValues(alpha: 0.45)
+          : NightGuardColors.border,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: hasCooldown
+                    ? NightGuardColors.amber
+                    : NightGuardColors.gold,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: NightGuardColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (!hasCooldown)
+                IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: NightGuardColors.crimson,
+                  ),
+                  onPressed: onRemove,
+                ),
+            ],
+          ),
+          if (hasCooldown) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(
+                  Icons.hourglass_bottom_rounded,
+                  size: 14,
+                  color: NightGuardColors.amber,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Removing in ${TimeFormatter.formatRemainingCooldown(unlockAtMillis!)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: NightGuardColors.amber,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onCancelRemoval,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -461,12 +656,16 @@ class _InstalledAppPickerSheet extends StatefulWidget {
   final Future<List<InstalledApp>> appsFuture;
   final String listMode;
   final Set<String> selectedPackages;
-  final Future<void> Function(String packageName, bool add) onToggleApp;
+  final Map<String, int> pendingRemovalPackages;
+  final Future<bool> Function(String appLabel) confirmBlacklistRemoval;
+  final Future<bool> Function(String packageName, bool add) onToggleApp;
 
   const _InstalledAppPickerSheet({
     required this.appsFuture,
     required this.listMode,
     required this.selectedPackages,
+    required this.pendingRemovalPackages,
+    required this.confirmBlacklistRemoval,
     required this.onToggleApp,
   });
 
@@ -478,6 +677,9 @@ class _InstalledAppPickerSheet extends StatefulWidget {
 class _InstalledAppPickerSheetState extends State<_InstalledAppPickerSheet> {
   String _query = '';
   late final Set<String> _selected = Set<String>.from(widget.selectedPackages);
+  late final Map<String, int> _pending = Map<String, int>.from(
+    widget.pendingRemovalPackages,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -539,25 +741,62 @@ class _InstalledAppPickerSheetState extends State<_InstalledAppPickerSheet> {
                       itemBuilder: (_, index) {
                         final app = filtered[index];
                         final isSelected = _selected.contains(app.packageName);
+                        final unlockAt = _pending[app.packageName];
+                        final isPendingRemoval =
+                            widget.listMode == 'blacklist' &&
+                            unlockAt != null &&
+                            unlockAt > 0;
                         return CheckboxListTile(
                           value: isSelected,
                           title: Text(app.appName),
                           subtitle: Text(
-                            app.packageName,
-                            style: const TextStyle(fontSize: 11.5),
+                            isPendingRemoval
+                                ? '${app.packageName} • Removing in ${TimeFormatter.formatRemainingCooldown(unlockAt)}'
+                                : app.packageName,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: isPendingRemoval
+                                  ? NightGuardColors.amber
+                                  : null,
+                            ),
                           ),
-                          onChanged: (checked) async {
-                            final add = checked ?? false;
-                            await widget.onToggleApp(app.packageName, add);
-                            if (!mounted) return;
-                            setState(() {
-                              if (add) {
-                                _selected.add(app.packageName);
-                              } else {
-                                _selected.remove(app.packageName);
-                              }
-                            });
-                          },
+                          onChanged: isPendingRemoval
+                              ? null
+                              : (checked) async {
+                                  final add = checked ?? false;
+                                  if (!add && widget.listMode == 'blacklist') {
+                                    final confirmed = await widget
+                                        .confirmBlacklistRemoval(app.appName);
+                                    if (!confirmed || !mounted) return;
+                                    final ok = await widget.onToggleApp(
+                                      app.packageName,
+                                      false,
+                                    );
+                                    if (ok && mounted) {
+                                      setState(() {
+                                        _pending[app.packageName] =
+                                            DateTime.now()
+                                                .millisecondsSinceEpoch +
+                                            24 * 60 * 60 * 1000;
+                                      });
+                                    }
+                                    return;
+                                  }
+
+                                  final ok = await widget.onToggleApp(
+                                    app.packageName,
+                                    add,
+                                  );
+                                  if (!ok || !mounted) return;
+                                  setState(() {
+                                    if (add) {
+                                      _selected.add(app.packageName);
+                                      _pending.remove(app.packageName);
+                                    } else {
+                                      _selected.remove(app.packageName);
+                                    }
+                                  });
+                                },
                         );
                       },
                     );

@@ -198,6 +198,21 @@ class DetoxCubit extends Cubit<DetoxState> {
     }
   }
 
+  Future<String?> cancelBlacklistRemoval({
+    required String itemType,
+    required String value,
+  }) async {
+    final repo = repository;
+    if (repo == null) return 'Repository unavailable.';
+    try {
+      await repo.cancelBlacklistRemoval(itemType: itemType, value: value);
+      await refresh();
+      return null;
+    } catch (e) {
+      return _formatError(e);
+    }
+  }
+
   Future<bool> cancelSchedule() {
     return _runScheduleMutation(
       () => _cancelDetoxSchedule(
