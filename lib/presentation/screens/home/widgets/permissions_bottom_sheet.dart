@@ -109,7 +109,7 @@ class PermissionsBottomSheet extends StatelessWidget {
                     );
                   },
                   icon: const Icon(Icons.checklist_rounded, size: 18),
-                  label: const Text('Guided Setup & OEM Checklist'),
+                  label: const Text('Guided Device Setup'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: NightGuardColors.gold,
                     side: BorderSide(

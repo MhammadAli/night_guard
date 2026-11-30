@@ -1,2 +1,9 @@
-/// Blocklist content categories independently toggleable by the user.
-enum ContentCategory { adult, drugs, gambling }
+/// Blocklist content categories managed by the content filter.
+enum ContentCategory {
+  adult,
+  drugs,
+  gambling,
+  dating;
+
+  bool get isAlwaysEnabled => this == ContentCategory.adult;
+}

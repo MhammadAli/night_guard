@@ -107,28 +107,6 @@ class DetoxCubit extends Cubit<DetoxState> {
     }
   }
 
-  Future<void> setNoVpnSafeSearch(bool enabled) async {
-    final repo = repository;
-    if (repo == null) return;
-    try {
-      await repo.setNoVpnSafeSearch(enabled);
-      await refresh();
-    } catch (e) {
-      emit(state.copyWith(errorMessage: _formatError(e)));
-    }
-  }
-
-  Future<void> setExtraCategory(String category, bool enabled) async {
-    final repo = repository;
-    if (repo == null) return;
-    try {
-      await repo.setExtraCategoryEnabled(category: category, enabled: enabled);
-      await refresh();
-    } catch (e) {
-      emit(state.copyWith(errorMessage: _formatError(e)));
-    }
-  }
-
   Future<List<InstalledApp>> getInstalledApps() async {
     final repo = repository;
     if (repo == null) return const [];
@@ -237,35 +215,45 @@ class DetoxCubit extends Cubit<DetoxState> {
   }
 
   Future<void> toggleCategory(ContentCategory category, bool enabled) async {
-    if (state.status.schedule.isActive) {
+    if (category.isAlwaysEnabled && !enabled) {
       emit(
         state.copyWith(
-          errorMessage: 'Cannot modify content filters during an active session.',
+          errorMessage: 'Adult Sites protection is always enabled.',
+        ),
+      );
+      return;
+    }
+    if (state.status.schedule.isActive && !enabled) {
+      emit(
+        state.copyWith(
+          errorMessage:
+              'Cannot modify content filters during an active session.',
         ),
       );
       return;
     }
 
     final previousStatus = state.status;
-    final updatedCategories = Set<ContentCategory>.from(
-      previousStatus.enabledCategories,
-    );
     if (enabled) {
-      updatedCategories.add(category);
-    } else {
-      updatedCategories.remove(category);
-    }
-
-    emit(
-      state.copyWith(
-        status: previousStatus.copyWith(
-          enabledCategories: Set<ContentCategory>.unmodifiable(
-            updatedCategories,
+      final updatedCategories = Set<ContentCategory>.from(
+        previousStatus.enabledCategories,
+      )..add(category);
+      final updatedCooldowns = Map<ContentCategory, int>.from(
+        previousStatus.categoryDisableUnlockAtMillis,
+      )..remove(category);
+      emit(
+        state.copyWith(
+          status: previousStatus.copyWith(
+            enabledCategories: Set<ContentCategory>.unmodifiable(
+              updatedCategories,
+            ),
+            categoryDisableUnlockAtMillis:
+                Map<ContentCategory, int>.unmodifiable(updatedCooldowns),
           ),
+          clearError: true,
         ),
-        clearError: true,
-      ),
-    );
+      );
+    }
 
     try {
       final confirmedStatus = await _toggleContentCategory(
@@ -281,6 +269,48 @@ class DetoxCubit extends Cubit<DetoxState> {
           errorMessage: _formatError(e),
         ),
       );
+    }
+  }
+
+  Future<void> cancelCategoryDisable(ContentCategory category) async {
+    final repo = repository;
+    if (repo == null) return;
+    try {
+      await repo.cancelCategoryDisable(category);
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
+    }
+  }
+
+  Future<void> setPreventUninstall(bool enabled) async {
+    final repo = repository;
+    if (repo == null) return;
+    if (state.status.schedule.isActive && !enabled) {
+      emit(
+        state.copyWith(
+          errorMessage:
+              'Cannot disable Prevent Uninstall during an active session.',
+        ),
+      );
+      return;
+    }
+    try {
+      await repo.setPreventUninstall(enabled);
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
+    }
+  }
+
+  Future<void> cancelPreventUninstallDisable() async {
+    final repo = repository;
+    if (repo == null) return;
+    try {
+      await repo.cancelPreventUninstallDisable();
+      await refresh();
+    } catch (e) {
+      emit(state.copyWith(errorMessage: _formatError(e)));
     }
   }
 

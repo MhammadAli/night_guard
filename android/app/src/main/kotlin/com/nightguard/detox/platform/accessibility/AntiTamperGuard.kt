@@ -9,8 +9,13 @@ class AntiTamperGuard {
 
     companion object {
         private const val TAG = "AntiTamperGuard"
-        private val SENSITIVE_EXACT_PACKAGES = setOf(
+        private val ALWAYS_SENSITIVE_PACKAGES = setOf(
             AntiTamperRules.PKG_SETTINGS,
+            AntiTamperRules.PKG_GOOGLE_PERMISSION_CONTROLLER,
+            AntiTamperRules.PKG_ANDROID_PERMISSION_CONTROLLER
+        )
+
+        private val PREVENT_UNINSTALL_PACKAGES = setOf(
             AntiTamperRules.PKG_GOOGLE_INSTALLER,
             AntiTamperRules.PKG_ANDROID_INSTALLER,
             "com.android.vending",
@@ -24,9 +29,20 @@ class AntiTamperGuard {
         )
     }
 
-    fun isTamperRelevantPackage(packageName: String?, className: String? = null): Boolean {
+    fun isTamperRelevantPackage(
+        packageName: String?,
+        className: String? = null,
+        preventUninstallEnabled: Boolean = false,
+        hasActiveCooldown: Boolean = false
+    ): Boolean {
         val pkg = packageName?.trim()?.lowercase(Locale.ROOT) ?: ""
-        if (pkg in SENSITIVE_EXACT_PACKAGES || pkg.contains("launcher")) {
+        if (pkg in ALWAYS_SENSITIVE_PACKAGES) {
+            return true
+        }
+        if (!preventUninstallEnabled) {
+            return false
+        }
+        if (pkg in PREVENT_UNINSTALL_PACKAGES || pkg.contains("launcher")) {
             return true
         }
         val cls = className ?: ""
@@ -38,18 +54,36 @@ class AntiTamperGuard {
         event: AccessibilityEvent,
         rootNode: AccessibilityNodeInfo?,
         sourceNode: AccessibilityNodeInfo?,
-        isDoingPermissionRequest: Boolean
+        isDoingPermissionRequest: Boolean,
+        preventUninstallEnabled: Boolean = false,
+        hasActiveCooldown: Boolean = false
     ): String? {
         if (isDoingPermissionRequest) return null
         return try {
             val packageName = event.packageName?.toString()?.lowercase(Locale.ROOT) ?: ""
             val className = event.className?.toString() ?: ""
-            if (!isTamperRelevantPackage(packageName, className)) return null
+            if (!isTamperRelevantPackage(packageName, className, preventUninstallEnabled, hasActiveCooldown)) {
+                return null
+            }
 
             val screenText = event.text.joinToString(" ") { it?.toString() ?: "" }.lowercase(Locale.ROOT)
             val eventType = event.eventType
 
-            checkSettingsVectors(packageName, className, screenText, eventType, rootNode, sourceNode)
+            // 1. Always protect Night Guard permissions & Accessibility Service even when Prevent Uninstall is OFF.
+            checkAlwaysProtectedPermissions(packageName, className, screenText, eventType, rootNode, sourceNode)
+                ?.let { return it }
+
+            // 2. Protect Date & Time settings while any cooldown (24h/72h) or Prevent Uninstall is active.
+            if (preventUninstallEnabled || hasActiveCooldown) {
+                checkDateTimeTamper(packageName, className, screenText, rootNode)?.let { return it }
+            }
+
+            // 3. Enforce anti-uninstall, Force Stop, Device Admin, Factory Reset & OEM bypass guards only when enabled.
+            if (!preventUninstallEnabled) {
+                return null
+            }
+
+            checkPreventUninstallSettingsVectors(packageName, className, screenText, eventType, rootNode, sourceNode)
                 ?: checkInstallerAndStoreVectors(packageName, className, screenText, rootNode)
                 ?: checkSystemAndLauncherVectors(packageName, className, screenText, rootNode)
                 ?: checkOemManagerVectors(packageName, className, screenText, rootNode)
@@ -59,7 +93,98 @@ class AntiTamperGuard {
         }
     }
 
-    private fun checkSettingsVectors(
+    private fun checkAlwaysProtectedPermissions(
+        packageName: String,
+        className: String,
+        screenText: String,
+        eventType: Int,
+        rootNode: AccessibilityNodeInfo?,
+        sourceNode: AccessibilityNodeInfo?
+    ): String? {
+        val mentionsNightGuard = screenMentionsNightGuard(screenText, rootNode)
+
+        if (packageName in AntiTamperRules.PERMISSION_CONTROLLER_PACKAGES) {
+            if (mentionsNightGuard) {
+                return "Night Guard permissions cannot be revoked."
+            }
+            return null
+        }
+
+        if (packageName != AntiTamperRules.PKG_SETTINGS) return null
+
+        val isAccessibilityToggleClass = AntiTamperRules.ACCESSIBILITY_TOGGLE_CLASSES.any {
+            className.contains(it, ignoreCase = true)
+        }
+        val isAccessibilityContext = AntiTamperRules.ACCESSIBILITY_CONTEXT_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        val isStopConfirmation = AntiTamperRules.STOP_CONFIRMATION_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        if (isStopConfirmation || (mentionsNightGuard && isAccessibilityToggleClass && isAccessibilityContext)) {
+            return "Disabling Accessibility Service is locked by Night Guard."
+        }
+
+        val isPermissionClass = AntiTamperRules.PERMISSION_SETTINGS_CLASSES.any {
+            className.contains(it, ignoreCase = true)
+        }
+        val isPermissionContext = AntiTamperRules.PERMISSION_CONTEXT_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        if (mentionsNightGuard && isPermissionClass && isPermissionContext) {
+            return "Night Guard system permissions are locked."
+        }
+
+        val clickedOrFocused = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED
+        if (clickedOrFocused) {
+            val sourceText = (sourceNode?.text?.toString() ?: screenText).lowercase(Locale.ROOT)
+            val mentionsNightGuardInSource = containsNightGuard(screenText) || nodeMentionsNightGuard(sourceNode)
+
+            // Block opening Night Guard inside Accessibility / Special App Access lists
+            if (mentionsNightGuardInSource && (isAccessibilityContext || isPermissionContext)) {
+                return "Night Guard system permissions are locked."
+            }
+
+            // Block tapping permission entries inside Night Guard's App Info screen
+            if (mentionsNightGuard &&
+                AntiTamperRules.PERMISSION_ENTRY_CLICK_TOKENS.any { sourceText.contains(it) }
+            ) {
+                return "Night Guard system permissions are locked."
+            }
+
+            // Block tapping revoke/disable buttons on any permission screen mentioning Night Guard
+            if (mentionsNightGuard &&
+                isPermissionContext &&
+                AntiTamperRules.PERMISSION_REVOKE_BUTTON_TOKENS.any { sourceText.contains(it) }
+            ) {
+                return "Night Guard system permissions are locked."
+            }
+        }
+
+        return null
+    }
+
+    private fun checkDateTimeTamper(
+        packageName: String,
+        className: String,
+        screenText: String,
+        rootNode: AccessibilityNodeInfo?
+    ): String? {
+        if (packageName != AntiTamperRules.PKG_SETTINGS) return null
+        val isDateTimeClass = AntiTamperRules.DATE_TIME_CLASSES.any {
+            className.contains(it, ignoreCase = true)
+        }
+        val isDateTimeContext = AntiTamperRules.DATE_TIME_TEXTS.any {
+            screenText.contains(it) || containsNodeText(rootNode, it)
+        }
+        if (isDateTimeClass && isDateTimeContext) {
+            return "Date & Time settings are locked while protection cooldowns are active."
+        }
+        return null
+    }
+
+    private fun checkPreventUninstallSettingsVectors(
         packageName: String,
         className: String,
         screenText: String,
@@ -108,31 +233,18 @@ class AntiTamperGuard {
         val isAppDetailsClass = AntiTamperRules.APP_DETAILS_CLASSES.any {
             className.contains(it, ignoreCase = true)
         }
-        val isAppInfoContext = AntiTamperRules.APP_INFO_CONTEXT_TEXTS.any {
+        val isAppInfoContext = AntiTamperRules.UNINSTALL_APP_INFO_CONTEXT_TEXTS.any {
             screenText.contains(it) || containsNodeText(rootNode, it)
         }
         if (mentionsNightGuard && isAppDetailsClass && isAppInfoContext) {
-            return "Night Guard settings cannot be modified during active sessions."
+            return "Night Guard cannot be uninstalled or stopped while Prevent Uninstall is enabled."
         }
 
         for (headerId in AntiTamperRules.APP_HEADER_VIEW_IDS) {
             val headerNodes = safeFindByViewId(rootNode, headerId)
             if (headerNodes.any { containsNightGuard(it.text?.toString()?.lowercase(Locale.ROOT) ?: "") }) {
-                return "Night Guard settings cannot be modified during active sessions."
+                return "Night Guard cannot be uninstalled or stopped while Prevent Uninstall is enabled."
             }
-        }
-
-        val isAccessibilityToggleClass = AntiTamperRules.ACCESSIBILITY_TOGGLE_CLASSES.any {
-            className.contains(it, ignoreCase = true)
-        }
-        val isAccessibilityContext = AntiTamperRules.ACCESSIBILITY_CONTEXT_TEXTS.any {
-            screenText.contains(it) || containsNodeText(rootNode, it)
-        }
-        val isStopConfirmation = AntiTamperRules.STOP_CONFIRMATION_TEXTS.any {
-            screenText.contains(it) || containsNodeText(rootNode, it)
-        }
-        if (isStopConfirmation || (mentionsNightGuard && isAccessibilityToggleClass && isAccessibilityContext)) {
-            return "Disabling Accessibility Service is locked by Night Guard."
         }
 
         val isFactoryReset = AntiTamperRules.FACTORY_RESET_TEXTS.any {

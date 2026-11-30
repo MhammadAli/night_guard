@@ -2,6 +2,8 @@ package com.nightguard.detox.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
+import com.nightguard.detox.domain.engine.CooldownState
 import com.nightguard.detox.domain.model.DetoxScheduleConfig
 import com.nightguard.detox.domain.model.DetoxScheduleWindow
 import com.nightguard.detox.domain.repository.DetoxSettingsRepository
@@ -22,11 +24,7 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_END_MINUTE = "end_minute"
         private const val KEY_IS_SCHEDULED = "is_scheduled"
         private const val KEY_IS_ACTIVE = "is_active"
-        private const val KEY_SHOPPING_BLOCKING = "shopping_blocking_enabled"
         private const val KEY_DATING_BLOCKING = "dating_blocking_enabled"
-        private const val KEY_GAMING_BLOCKING = "gaming_blocking_enabled"
-        private const val KEY_AI_BLOCKING = "ai_blocking_enabled"
-        private const val KEY_ADULT_BLOCKING = "adult_blocking_enabled"
         private const val KEY_DRUGS_BLOCKING = "drugs_blocking_enabled"
         private const val KEY_GAMBLING_BLOCKING = "gambling_blocking_enabled"
         private const val KEY_WHITE_SPACE_ALLOW = "white_space_allow"
@@ -34,11 +32,9 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_USER_WHITELIST_NO_EXT = "user_whitelist_no_ext"
         private const val KEY_USER_BLOCKED_WEBSITES = "user_blocked_websites"
         private const val KEY_USER_BLOCKED_KEYWORDS = "user_blocked_keywords"
-        private const val KEY_NO_VPN_SAFE_SEARCH = "no_vpn_safe_search"
         private const val KEY_SCREEN_GUARD_ENABLED = "screen_guard_enabled"
         private const val KEY_SCREEN_GUARD_STRICT_MODE = "screen_guard_strict_mode"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
-        private const val KEY_PROTECTION_START_MS = "protection_start_ms"
         private const val KEY_TOTAL_BLOCKS_COUNT = "total_blocks_count"
         private const val KEY_TODAY_BLOCKS_COUNT = "today_blocks_count"
         private const val KEY_TODAY_BLOCKS_DAY_KEY = "today_blocks_day_key"
@@ -50,8 +46,22 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         private const val KEY_USER_WHITELISTED_KEYWORDS = "user_whitelisted_keywords"
         private const val KEY_USER_WHITELISTED_PHRASES = "user_whitelisted_phrases"
         private const val KEY_AUTO_DETECTED_BANKING_APPS = "auto_detected_banking_apps"
-        private const val DAY_MILLIS = 86_400_000L
+        private const val KEY_PREVENT_UNINSTALL_ENABLED = "prevent_uninstall_enabled"
+
+        const val COOLDOWN_KEY_PREVENT_UNINSTALL = "prevent_uninstall"
+        const val COOLDOWN_KEY_DRUGS = "drugs"
+        const val COOLDOWN_KEY_GAMBLING = "gambling"
+        const val COOLDOWN_KEY_DATING = "dating"
+
+        private val ALL_COOLDOWN_KEYS = listOf(
+            COOLDOWN_KEY_PREVENT_UNINSTALL,
+            COOLDOWN_KEY_DRUGS,
+            COOLDOWN_KEY_GAMBLING,
+            COOLDOWN_KEY_DATING
+        )
     }
+
+    private val cooldownLock = Any()
 
     private fun readStringSetCopy(key: String): Set<String> {
         val raw = prefs.getStringSet(key, null) ?: return emptySet()
@@ -89,32 +99,22 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         get() = prefs.getBoolean(KEY_IS_ACTIVE, false)
         set(value) = prefs.edit().putBoolean(KEY_IS_ACTIVE, value).apply()
 
-    override var isShoppingBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SHOPPING_BLOCKING, false)
-        set(value) = prefs.edit().putBoolean(KEY_SHOPPING_BLOCKING, value).apply()
-
     override var isDatingBlockingEnabled: Boolean
         get() = prefs.getBoolean(KEY_DATING_BLOCKING, false)
         set(value) = prefs.edit().putBoolean(KEY_DATING_BLOCKING, value).apply()
 
-    override var isGamingBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GAMING_BLOCKING, false)
-        set(value) = prefs.edit().putBoolean(KEY_GAMING_BLOCKING, value).apply()
-
-    override var isAiAppBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AI_BLOCKING, false)
-        set(value) = prefs.edit().putBoolean(KEY_AI_BLOCKING, value).apply()
-
     override var isAdultBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_ADULT_BLOCKING, true)
-        set(value) = prefs.edit().putBoolean(KEY_ADULT_BLOCKING, value).apply()
+        get() = true
+        set(_) {
+            // Adult Sites protection is always enabled.
+        }
 
     override var isDrugsBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DRUGS_BLOCKING, true)
+        get() = prefs.getBoolean(KEY_DRUGS_BLOCKING, false)
         set(value) = prefs.edit().putBoolean(KEY_DRUGS_BLOCKING, value).apply()
 
     override var isGamblingBlockingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GAMBLING_BLOCKING, true)
+        get() = prefs.getBoolean(KEY_GAMBLING_BLOCKING, false)
         set(value) = prefs.edit().putBoolean(KEY_GAMBLING_BLOCKING, value).apply()
 
     override var isWhiteSpaceAllow: Boolean
@@ -138,8 +138,10 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         set(value) = writeStringSetCopy(KEY_USER_BLOCKED_KEYWORDS, value)
 
     override var isNoVpnSafeSearchOn: Boolean
-        get() = prefs.getBoolean(KEY_NO_VPN_SAFE_SEARCH, true)
-        set(value) = prefs.edit().putBoolean(KEY_NO_VPN_SAFE_SEARCH, value).apply()
+        get() = true
+        set(_) {
+            // SafeSearch is always enforced alongside Adult Sites protection.
+        }
 
     override var isScreenGuardEnabled: Boolean
         get() = prefs.getBoolean(KEY_SCREEN_GUARD_ENABLED, false)
@@ -149,13 +151,13 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         get() = prefs.getBoolean(KEY_SCREEN_GUARD_STRICT_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_SCREEN_GUARD_STRICT_MODE, value).apply()
 
+    override var isPreventUninstallEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PREVENT_UNINSTALL_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_PREVENT_UNINSTALL_ENABLED, value).apply()
+
     override var isOnboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
-
-    override var protectionStartTimeMs: Long
-        get() = prefs.getLong(KEY_PROTECTION_START_MS, 0L)
-        set(value) = prefs.edit().putLong(KEY_PROTECTION_START_MS, value).apply()
 
     override var totalBlocksCount: Int
         get() = prefs.getInt(KEY_TOTAL_BLOCKS_COUNT, 0)
@@ -203,14 +205,7 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
         get() = readStringSetCopy(KEY_USER_WHITELISTED_PHRASES)
         set(value) = writeStringSetCopy(KEY_USER_WHITELISTED_PHRASES, value)
 
-    override fun ensureProtectionStarted(nowMs: Long) {
-        if (protectionStartTimeMs <= 0L) {
-            protectionStartTimeMs = nowMs
-        }
-    }
-
     override fun recordBlockEvent(nowMs: Long) {
-        ensureProtectionStarted(nowMs)
         val today = currentDayKey(nowMs)
         val storedDay = prefs.getString(KEY_TODAY_BLOCKS_DAY_KEY, null)
         val nextToday = if (storedDay == today) prefs.getInt(KEY_TODAY_BLOCKS_COUNT, 0) + 1 else 1
@@ -222,11 +217,156 @@ class DetoxPreferences(context: Context) : DetoxSettingsRepository {
             .apply()
     }
 
-    override fun computeCleanStreakDays(nowMs: Long): Int {
-        val start = protectionStartTimeMs
-        if (start <= 0L) return 0
-        val elapsedDays = ((nowMs - start).coerceAtLeast(0L) / DAY_MILLIS).toInt()
-        return elapsedDays + 1
+    override fun startPreventUninstallDisableCooldown(): Long =
+        startPreventUninstallDisableCooldown(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    fun startPreventUninstallDisableCooldown(nowWallMs: Long, nowElapsedMs: Long): Long {
+        if (!isPreventUninstallEnabled) return 0L
+        synchronized(cooldownLock) {
+            val existing = getPreventUninstallUnlockAtMillis(nowWallMs, nowElapsedMs)
+            if (existing > 0L) return existing
+            val anchor = CooldownState.start(
+                durationMs = CooldownState.PREVENT_UNINSTALL_COOLDOWN_MS,
+                nowWallMs = nowWallMs,
+                nowElapsedMs = nowElapsedMs
+            )
+            writeAnchor(COOLDOWN_KEY_PREVENT_UNINSTALL, anchor)
+            return nowWallMs + anchor.remainingAtAnchorMs
+        }
+    }
+
+    override fun cancelPreventUninstallDisableCooldown() {
+        synchronized(cooldownLock) {
+            clearAnchor(COOLDOWN_KEY_PREVENT_UNINSTALL)
+        }
+    }
+
+    override fun getPreventUninstallUnlockAtMillis(): Long =
+        getPreventUninstallUnlockAtMillis(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    fun getPreventUninstallUnlockAtMillis(nowWallMs: Long, nowElapsedMs: Long): Long {
+        reconcileCooldowns(nowWallMs, nowElapsedMs)
+        synchronized(cooldownLock) {
+            val anchor = readAnchor(COOLDOWN_KEY_PREVENT_UNINSTALL) ?: return 0L
+            val remaining = CooldownState.evaluateRemainingMs(anchor, nowWallMs, nowElapsedMs)
+            return if (remaining > 0L) nowWallMs + remaining else 0L
+        }
+    }
+
+    override fun startCategoryDisableCooldown(category: String): Long =
+        startCategoryDisableCooldown(category, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    fun startCategoryDisableCooldown(category: String, nowWallMs: Long, nowElapsedMs: Long): Long {
+        val key = normalizeCategoryCooldownKey(category) ?: return 0L
+        synchronized(cooldownLock) {
+            val existing = getCategoryDisableUnlockAtMillis(key, nowWallMs, nowElapsedMs)
+            if (existing > 0L) return existing
+            val anchor = CooldownState.start(
+                durationMs = CooldownState.CATEGORY_DISABLE_COOLDOWN_MS,
+                nowWallMs = nowWallMs,
+                nowElapsedMs = nowElapsedMs
+            )
+            writeAnchor(key, anchor)
+            return nowWallMs + anchor.remainingAtAnchorMs
+        }
+    }
+
+    override fun cancelCategoryDisableCooldown(category: String) {
+        val key = normalizeCategoryCooldownKey(category) ?: return
+        synchronized(cooldownLock) {
+            clearAnchor(key)
+        }
+    }
+
+    override fun getCategoryDisableUnlockAtMillis(category: String): Long =
+        getCategoryDisableUnlockAtMillis(category, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    fun getCategoryDisableUnlockAtMillis(category: String, nowWallMs: Long, nowElapsedMs: Long): Long {
+        val key = normalizeCategoryCooldownKey(category) ?: return 0L
+        reconcileCooldowns(nowWallMs, nowElapsedMs)
+        synchronized(cooldownLock) {
+            val anchor = readAnchor(key) ?: return 0L
+            val remaining = CooldownState.evaluateRemainingMs(anchor, nowWallMs, nowElapsedMs)
+            return if (remaining > 0L) nowWallMs + remaining else 0L
+        }
+    }
+
+    override fun reconcileCooldowns() {
+        reconcileCooldowns(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+    }
+
+    fun reconcileCooldowns(nowWallMs: Long, nowElapsedMs: Long) {
+        synchronized(cooldownLock) {
+            for (key in ALL_COOLDOWN_KEYS) {
+                val anchor = readAnchor(key) ?: continue
+                val remaining = CooldownState.evaluateRemainingMs(anchor, nowWallMs, nowElapsedMs)
+                if (remaining <= 0L) {
+                    clearAnchor(key)
+                    setFeatureDisabledForCooldownKey(key)
+                } else if (nowElapsedMs < anchor.anchorElapsedMs) {
+                    val reanchored = CooldownState.reanchor(anchor, nowWallMs, nowElapsedMs)
+                    if (reanchored != null) {
+                        writeAnchor(key, reanchored)
+                    } else {
+                        clearAnchor(key)
+                        setFeatureDisabledForCooldownKey(key)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun hasAnyPendingCooldown(): Boolean =
+        hasAnyPendingCooldown(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+
+    fun hasAnyPendingCooldown(nowWallMs: Long, nowElapsedMs: Long): Boolean {
+        reconcileCooldowns(nowWallMs, nowElapsedMs)
+        synchronized(cooldownLock) {
+            return ALL_COOLDOWN_KEYS.any { readAnchor(it) != null }
+        }
+    }
+
+    private fun normalizeCategoryCooldownKey(category: String): String? {
+        return when (category.trim().lowercase(Locale.ROOT)) {
+            COOLDOWN_KEY_DRUGS -> COOLDOWN_KEY_DRUGS
+            COOLDOWN_KEY_GAMBLING -> COOLDOWN_KEY_GAMBLING
+            COOLDOWN_KEY_DATING -> COOLDOWN_KEY_DATING
+            else -> null
+        }
+    }
+
+    private fun setFeatureDisabledForCooldownKey(key: String) {
+        when (key) {
+            COOLDOWN_KEY_PREVENT_UNINSTALL -> isPreventUninstallEnabled = false
+            COOLDOWN_KEY_DRUGS -> isDrugsBlockingEnabled = false
+            COOLDOWN_KEY_GAMBLING -> isGamblingBlockingEnabled = false
+            COOLDOWN_KEY_DATING -> isDatingBlockingEnabled = false
+        }
+    }
+
+    private fun readAnchor(key: String): CooldownState.CooldownAnchor? {
+        val remKey = "cooldown_${key}_remaining_ms"
+        if (!prefs.contains(remKey)) return null
+        val remaining = prefs.getLong(remKey, 0L)
+        val wall = prefs.getLong("cooldown_${key}_wall_ms", 0L)
+        val elapsed = prefs.getLong("cooldown_${key}_elapsed_ms", 0L)
+        return CooldownState.CooldownAnchor(remaining, wall, elapsed)
+    }
+
+    private fun writeAnchor(key: String, anchor: CooldownState.CooldownAnchor) {
+        prefs.edit()
+            .putLong("cooldown_${key}_remaining_ms", anchor.remainingAtAnchorMs)
+            .putLong("cooldown_${key}_wall_ms", anchor.anchorWallMs)
+            .putLong("cooldown_${key}_elapsed_ms", anchor.anchorElapsedMs)
+            .apply()
+    }
+
+    private fun clearAnchor(key: String) {
+        prefs.edit()
+            .remove("cooldown_${key}_remaining_ms")
+            .remove("cooldown_${key}_wall_ms")
+            .remove("cooldown_${key}_elapsed_ms")
+            .apply()
     }
 
     override fun getScheduleWindows(): List<DetoxScheduleWindow> {

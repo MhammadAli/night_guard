@@ -85,7 +85,7 @@ void main() {
     expect(repo.oemOpened, isTrue);
   });
 
-  testWidgets('ScreenGuardBottomSheet toggles guard and opens OEM battery settings', (tester) async {
+  testWidgets('ScreenGuardBottomSheet hides developer diagnostics, toggles guard, and opens battery settings', (tester) async {
     final repo = _FakeScreenGuardRepository(
       const ScreenGuardStatus.initial().copyWith(
         modelsReady: true,
@@ -94,6 +94,7 @@ void main() {
         lastTopLabel: 'FEMALE_BREAST_EXPOSED',
         lastMaxScore: 0.62,
         lastInferenceMs: 28,
+        blocksTriggered: 6,
         oemManufacturer: 'Xiaomi',
       ),
     );
@@ -113,21 +114,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('All processing is done locally on your device.'), findsOneWidget);
     expect(find.text('Start AI Screen Guard'), findsOneWidget);
-    expect(find.text('Silent'), findsOneWidget);
     expect(find.text('Xiaomi Battery & Autostart Settings'), findsOneWidget);
 
-    // Developer telemetry is hidden until Diagnostics is expanded
+    // Developer diagnostics and duplicate block stats are completely removed
+    expect(find.text('Diagnostics'), findsNothing);
+    expect(find.text('Capture'), findsNothing);
+    expect(find.text('Cadence'), findsNothing);
+    expect(find.text('Blocked'), findsNothing);
+    expect(find.textContaining('FLAG_SECURE'), findsNothing);
+    expect(find.textContaining('NudeNet'), findsNothing);
     expect(find.text('Last App: com.android.chrome'), findsNothing);
-    expect(find.text('28ms'), findsNothing);
-
-    await tester.tap(find.text('Diagnostics'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('62%'), findsOneWidget);
-    expect(find.text('28ms'), findsOneWidget);
-    expect(find.text('Last App: com.android.chrome'), findsOneWidget);
-    expect(find.text('Last Class: FEMALE_BREAST_EXPOSED'), findsOneWidget);
 
     await tester.tap(find.text('Start AI Screen Guard'));
     await tester.pumpAndSettle();
@@ -171,21 +169,14 @@ void main() {
     expect(find.text('Grant Display Over Apps'), findsOneWidget);
   });
 
-  test('ScreenGuardStatus.formattedCadence trims trailing .0 and keeps fractional seconds', () {
-    const s1 = ScreenGuardStatus.initial();
-    expect(s1.formattedCadence, '5s');
-    expect(s1.copyWith(pollingIntervalMs: 7500).formattedCadence, '7.5s');
-    expect(s1.copyWith(pollingIntervalMs: 1200).formattedCadence, '1.2s');
-  });
-
   testWidgets(
-    'ScreenGuardBottomSheet shows Huawei interruption guidance, FLAG_SECURE notice, and active-session stop lock',
+    'ScreenGuardBottomSheet shows interruption guidance and active-session stop lock',
     (tester) async {
       final repo = _FakeScreenGuardRepository(
         const ScreenGuardStatus.initial().copyWith(
           isRunning: false,
           wasInterrupted: true,
-          lastStopReason: 'MediaProjection was stopped by Android/EMUI.',
+          lastStopReason: 'AI Screen Guard was paused in the background. Tap Start to resume.',
           lastScreenSecure: true,
           framesSkippedSecure: 4,
           pollingIntervalMs: 7500,
@@ -214,13 +205,7 @@ void main() {
 
       expect(find.text('Interrupted'), findsOneWidget);
       expect(find.textContaining('Recent Apps'), findsOneWidget);
-      expect(find.textContaining('FLAG_SECURE'), findsOneWidget);
-      expect(find.text('7.5s'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Diagnostics'));
-      await tester.tap(find.text('Diagnostics'));
-      await tester.pumpAndSettle();
-      expect(find.text('4'), findsOneWidget);
+      expect(find.textContaining('FLAG_SECURE'), findsNothing);
 
       await tester.tap(find.text('Start AI Screen Guard'));
       await tester.pumpAndSettle();

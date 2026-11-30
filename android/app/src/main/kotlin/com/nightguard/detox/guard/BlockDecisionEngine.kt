@@ -26,7 +26,7 @@ class BlockDecisionEngine(
         const val BURST_THRESHOLD = 0.48f
         const val BURST_MAX_FRAMES = 3
         const val BURST_REQUIRED_HITS = 2
-        const val BLOCK_COOLDOWN_MS = 3_200L
+        const val BLOCK_COOLDOWN_MS = 5_500L
     }
 
     private var inBurst = false

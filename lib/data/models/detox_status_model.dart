@@ -24,8 +24,13 @@ class DetoxStatusModel {
   final bool isAdultBlockingEnabled;
   final bool isDrugsBlockingEnabled;
   final bool isGamblingBlockingEnabled;
+  final bool isDatingBlockingEnabled;
+  final int? drugsDisableUnlockAtMillis;
+  final int? gamblingDisableUnlockAtMillis;
+  final int? datingDisableUnlockAtMillis;
+  final bool isPreventUninstallEnabled;
+  final int? preventUninstallUnlockAtMillis;
   final bool isOnboardingCompleted;
-  final int streakDays;
   final int todayBlocksCount;
   final int totalBlocksCount;
   final CustomListsConfig customLists;
@@ -45,10 +50,15 @@ class DetoxStatusModel {
     required this.isIgnoringBatteryOptimizations,
     required this.hasAccessibilityPermission,
     this.isAdultBlockingEnabled = true,
-    this.isDrugsBlockingEnabled = true,
-    this.isGamblingBlockingEnabled = true,
+    this.isDrugsBlockingEnabled = false,
+    this.isGamblingBlockingEnabled = false,
+    this.isDatingBlockingEnabled = false,
+    this.drugsDisableUnlockAtMillis,
+    this.gamblingDisableUnlockAtMillis,
+    this.datingDisableUnlockAtMillis,
+    this.isPreventUninstallEnabled = false,
+    this.preventUninstallUnlockAtMillis,
     this.isOnboardingCompleted = true,
-    this.streakDays = 0,
     this.todayBlocksCount = 0,
     this.totalBlocksCount = 0,
     this.customLists = const CustomListsConfig.empty(),
@@ -59,6 +69,11 @@ class DetoxStatusModel {
     return List<String>.unmodifiable(raw.whereType<String>());
   }
 
+  static int? _positiveMillisOrNull(Object? raw) {
+    final value = (raw as num?)?.toInt();
+    return (value != null && value > 0) ? value : null;
+  }
+
   factory DetoxStatusModel.fromMap(Map<Object?, Object?> map) {
     final rawWindows = map['scheduleWindows'] as List<Object?>?;
     final windows =
@@ -67,7 +82,6 @@ class DetoxStatusModel {
             .map(DetoxScheduleWindow.fromMap)
             .toList() ??
         const <DetoxScheduleWindow>[];
-    final quickLockRaw = (map['quickLockEndTimeMillis'] as num?)?.toInt();
 
     return DetoxStatusModel(
       startHour: map['startHour'] as int? ?? 0,
@@ -77,9 +91,9 @@ class DetoxStatusModel {
       isScheduled: map['isScheduled'] as bool? ?? false,
       isActive: map['isActive'] as bool? ?? false,
       scheduleWindows: List<DetoxScheduleWindow>.unmodifiable(windows),
-      quickLockEndTimeMillis: (quickLockRaw != null && quickLockRaw > 0)
-          ? quickLockRaw
-          : null,
+      quickLockEndTimeMillis: _positiveMillisOrNull(
+        map['quickLockEndTimeMillis'],
+      ),
       canScheduleExact: map['canScheduleExact'] as bool? ?? true,
       hasOverlayPermission: map['hasOverlayPermission'] as bool? ?? false,
       hasUsageStatsPermission: map['hasUsageStatsPermission'] as bool? ?? false,
@@ -87,12 +101,26 @@ class DetoxStatusModel {
           map['isIgnoringBatteryOptimizations'] as bool? ?? false,
       hasAccessibilityPermission:
           map['hasAccessibilityPermission'] as bool? ?? false,
-      isAdultBlockingEnabled: map['isAdultBlockingEnabled'] as bool? ?? true,
-      isDrugsBlockingEnabled: map['isDrugsBlockingEnabled'] as bool? ?? true,
+      isAdultBlockingEnabled: true,
+      isDrugsBlockingEnabled: map['isDrugsBlockingEnabled'] as bool? ?? false,
       isGamblingBlockingEnabled:
-          map['isGamblingBlockingEnabled'] as bool? ?? true,
+          map['isGamblingBlockingEnabled'] as bool? ?? false,
+      isDatingBlockingEnabled: map['isDatingBlockingEnabled'] as bool? ?? false,
+      drugsDisableUnlockAtMillis: _positiveMillisOrNull(
+        map['drugsDisableUnlockAtMillis'],
+      ),
+      gamblingDisableUnlockAtMillis: _positiveMillisOrNull(
+        map['gamblingDisableUnlockAtMillis'],
+      ),
+      datingDisableUnlockAtMillis: _positiveMillisOrNull(
+        map['datingDisableUnlockAtMillis'],
+      ),
+      isPreventUninstallEnabled:
+          map['isPreventUninstallEnabled'] as bool? ?? false,
+      preventUninstallUnlockAtMillis: _positiveMillisOrNull(
+        map['preventUninstallUnlockAtMillis'],
+      ),
       isOnboardingCompleted: map['isOnboardingCompleted'] as bool? ?? true,
-      streakDays: (map['streakDays'] as num?)?.toInt() ?? 0,
       todayBlocksCount: (map['todayBlocksCount'] as num?)?.toInt() ?? 0,
       totalBlocksCount: (map['totalBlocksCount'] as num?)?.toInt() ?? 0,
       customLists: CustomListsConfig(
@@ -104,11 +132,6 @@ class DetoxStatusModel {
         blockedPhrases: _stringList(map['customBlockedPhrases']),
         whitelistedWords: _stringList(map['userWhitelistedKeywords']),
         whitelistedPhrases: _stringList(map['userWhitelistedPhrases']),
-        safeSearchEnabled: map['isNoVpnSafeSearchOn'] as bool? ?? true,
-        shoppingBlocked: map['isShoppingBlockingEnabled'] as bool? ?? false,
-        datingBlocked: map['isDatingBlockingEnabled'] as bool? ?? false,
-        gamingBlocked: map['isGamingBlockingEnabled'] as bool? ?? false,
-        aiBlocked: map['isAiAppBlockingEnabled'] as bool? ?? false,
       ),
     );
   }
@@ -137,9 +160,19 @@ class DetoxStatusModel {
     };
 
     final categories = <ContentCategory>{
-      if (isAdultBlockingEnabled) ContentCategory.adult,
+      ContentCategory.adult,
       if (isDrugsBlockingEnabled) ContentCategory.drugs,
       if (isGamblingBlockingEnabled) ContentCategory.gambling,
+      if (isDatingBlockingEnabled) ContentCategory.dating,
+    };
+
+    final categoryCooldowns = <ContentCategory, int>{
+      if (isDrugsBlockingEnabled && drugsDisableUnlockAtMillis != null)
+        ContentCategory.drugs: drugsDisableUnlockAtMillis!,
+      if (isGamblingBlockingEnabled && gamblingDisableUnlockAtMillis != null)
+        ContentCategory.gambling: gamblingDisableUnlockAtMillis!,
+      if (isDatingBlockingEnabled && datingDisableUnlockAtMillis != null)
+        ContentCategory.dating: datingDisableUnlockAtMillis!,
     };
 
     return DetoxStatus(
@@ -151,10 +184,16 @@ class DetoxStatusModel {
       ),
       grantedPermissions: Set<DetoxPermission>.unmodifiable(permissions),
       enabledCategories: Set<ContentCategory>.unmodifiable(categories),
+      categoryDisableUnlockAtMillis: Map<ContentCategory, int>.unmodifiable(
+        categoryCooldowns,
+      ),
+      isPreventUninstallEnabled: isPreventUninstallEnabled,
+      preventUninstallUnlockAtMillis: isPreventUninstallEnabled
+          ? preventUninstallUnlockAtMillis
+          : null,
       scheduleWindows: scheduleWindows,
       quickLockEndTimeMillis: quickLockEndTimeMillis,
       isOnboardingCompleted: isOnboardingCompleted,
-      streakDays: streakDays,
       todayBlocksCount: todayBlocksCount,
       totalBlocksCount: totalBlocksCount,
       customLists: customLists,

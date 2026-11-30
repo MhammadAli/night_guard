@@ -259,6 +259,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 spacing: 10,
                                 children: [
                                   ActionChip(
+                                    label: const Text('5 min'),
+                                    onPressed: isBusy
+                                        ? null
+                                        : () => _startQuickFocus(5),
+                                  ),
+                                  ActionChip(
                                     label: const Text('15 min'),
                                     onPressed: isBusy
                                         ? null

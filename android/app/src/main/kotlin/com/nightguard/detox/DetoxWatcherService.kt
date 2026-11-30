@@ -1,8 +1,5 @@
 package com.nightguard.detox
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -14,7 +11,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import androidx.core.app.NotificationCompat
+import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
 import com.nightguard.detox.platform.enforcement.ProtectionNotificationManager
 
@@ -22,8 +19,6 @@ class DetoxWatcherService : Service() {
 
     companion object {
         private const val TAG = "DetoxWatcherService"
-        private const val NOTIFICATION_ID = 456
-        private const val CHANNEL_ID = "detox_watcher_channel"
     }
 
     private var isRunning = false
@@ -99,26 +94,40 @@ class DetoxWatcherService : Service() {
     }
 
     private fun checkIfRestricted(pkg: String, cls: String) {
+        if (DetoxAccessibilityService.isDoingSettingPermissionRequest) return
+
+        val prefs = DetoxPreferences(this).also { it.reconcileCooldowns() }
+        val preventUninstall = prefs.isPreventUninstallEnabled
+
         val isSettings = pkg == "com.android.settings"
+        val isPermissionController = pkg == "com.google.android.permissioncontroller" ||
+            pkg == "com.android.permissioncontroller"
         val isPackageInstaller =
             pkg == "com.google.android.packageinstaller" || pkg == "com.android.packageinstaller"
 
-        val isUninstalling = isPackageInstaller && cls.contains("UninstallerActivity", ignoreCase = true)
-        val isDeviceAdmin = isSettings && (
+        val isPermissionScreen = isPermissionController || (isSettings && (
+            cls.contains("ToggleAccessibility", ignoreCase = true) ||
+                cls.contains("AccessibilityDetails", ignoreCase = true) ||
+                cls.contains("DrawOverlayDetails", ignoreCase = true) ||
+                cls.contains("UsageAccessDetails", ignoreCase = true) ||
+                cls.contains("AlarmsAndReminders", ignoreCase = true) ||
+                cls.contains("HighPowerDetail", ignoreCase = true)
+            ))
+
+        val isUninstalling = preventUninstall &&
+            isPackageInstaller &&
+            cls.contains("UninstallerActivity", ignoreCase = true)
+        val isDeviceAdmin = preventUninstall && isSettings && (
             cls.contains("DeviceAdmin", ignoreCase = true) ||
                 cls.contains("DeviceAdminAdd", ignoreCase = true) ||
                 cls.contains("DeviceAdminSettings", ignoreCase = true)
             )
-        val isAppInfo = isSettings && (
+        val isAppInfo = preventUninstall && isSettings && (
             cls.contains("InstalledAppDetails", ignoreCase = true) ||
                 cls.contains("AppInfo", ignoreCase = true)
             )
-        val isAccessibility = isSettings && (
-            cls.contains("ToggleAccessibility", ignoreCase = true) ||
-                cls.contains("AccessibilityDetails", ignoreCase = true)
-            )
 
-        if (!isUninstalling && !isDeviceAdmin && !isAppInfo && !isAccessibility) return
+        if (!isPermissionScreen && !isUninstalling && !isDeviceAdmin && !isAppInfo) return
 
         val now = System.currentTimeMillis()
         if (now - lastTriggeredTime < 500L) return
@@ -128,29 +137,6 @@ class DetoxWatcherService : Service() {
         DetoxServiceController.navigateToHome(this)
         DetoxAccessibilityService.instance?.lockScreenIfSupported()
         DetoxServiceController.startPenaltyOverlay(this)
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Night Guard Protection",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Keeps the anti-uninstall protection active"
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
-    private fun createNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Night Guard Protection")
-            .setContentText("Anti-uninstall shield is active")
-            .setSmallIcon(android.R.drawable.ic_secure)
-            .setOngoing(true)
-            .build()
     }
 
     override fun onDestroy() {

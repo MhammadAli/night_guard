@@ -5,15 +5,136 @@ internal object AntiTamperRules {
     const val PKG_SETTINGS = "com.android.settings"
     const val PKG_GOOGLE_INSTALLER = "com.google.android.packageinstaller"
     const val PKG_ANDROID_INSTALLER = "com.android.packageinstaller"
+    const val PKG_GOOGLE_PERMISSION_CONTROLLER = "com.google.android.permissioncontroller"
+    const val PKG_ANDROID_PERMISSION_CONTROLLER = "com.android.permissioncontroller"
 
     val NIGHT_GUARD_TOKENS = listOf("night_guard", "night guard")
+
+    // =========================================================================
+    // ALWAYS-ACTIVE PERMISSION PROTECTION RULES
+    // =========================================================================
+
+    val PERMISSION_CONTROLLER_PACKAGES = setOf(
+        PKG_GOOGLE_PERMISSION_CONTROLLER,
+        PKG_ANDROID_PERMISSION_CONTROLLER
+    )
+
+    val ACCESSIBILITY_TOGGLE_CLASSES = listOf(
+        "ToggleAccessibilityServicePreferenceFragment",
+        "AccessibilityDetailsSettingsFragment",
+        "ToggleFeaturePreferenceFragment",
+        "ToggleScreenMagnificationPreferenceFragment",
+        "AccessibilitySettings",
+        "SpaActivity",
+        "SubSettings"
+    )
+
+    val ACCESSIBILITY_CONTEXT_TEXTS = listOf(
+        "use night_guard",
+        "use night guard",
+        "shortcut",
+        "accessibility",
+        "downloaded apps",
+        "downloaded services",
+        "installed apps",
+        "installed services"
+    )
+
+    val STOP_CONFIRMATION_TEXTS = listOf(
+        "stop night_guard",
+        "stop night guard",
+        "turn off night_guard",
+        "turn off night guard"
+    )
+
+    val PERMISSION_SETTINGS_CLASSES = listOf(
+        "DrawOverlayDetails",
+        "OverlaySettings",
+        "UsageAccessDetails",
+        "HighPowerDetail",
+        "AlarmsAndReminders",
+        "AppAlarmsAndReminders",
+        "WriteSettings",
+        "AppPermissionActivity",
+        "GrantPermissionsActivity",
+        "ManagePermissionsActivity",
+        "SpaActivity",
+        "SubSettings"
+    )
+
+    val PERMISSION_CONTEXT_TEXTS = listOf(
+        "display over other apps",
+        "draw over other apps",
+        "appear on top",
+        "usage access",
+        "alarms & reminders",
+        "alarms and reminders",
+        "schedule exact alarms",
+        "battery optimization",
+        "battery usage",
+        "app battery",
+        "app launch",
+        "special app access",
+        "app permissions",
+        "allow display over other apps",
+        "allow setting alarms",
+        "permit usage access"
+    )
+
+    val PERMISSION_ENTRY_CLICK_TOKENS = listOf(
+        "permissions",
+        "display over other apps",
+        "draw over other apps",
+        "appear on top",
+        "usage access",
+        "alarms & reminders",
+        "alarms and reminders",
+        "battery",
+        "battery optimization"
+    )
+
+    val PERMISSION_REVOKE_BUTTON_TOKENS = listOf(
+        "turn off",
+        "stop",
+        "deny",
+        "don't allow",
+        "revoke",
+        "disable",
+        "restricted",
+        "optimized"
+    )
+
+    // =========================================================================
+    // DATE & TIME TAMPER PROTECTION (ACTIVE DURING COOLDOWNS OR PREVENT UNINSTALL)
+    // =========================================================================
+
+    val DATE_TIME_CLASSES = listOf(
+        "DateTimeSettings",
+        "ZonePicker",
+        "DateTime"
+    )
+
+    val DATE_TIME_TEXTS = listOf(
+        "set time automatically",
+        "use network-provided time",
+        "set date",
+        "set time",
+        "date & time",
+        "date and time"
+    )
+
+    // =========================================================================
+    // PREVENT UNINSTALL RULES (ONLY WHEN PREVENT UNINSTALL IS ENABLED)
+    // =========================================================================
 
     val DANGEROUS_BUTTON_TOKENS = listOf(
         "deactivate",
         "uninstall",
         "force stop",
         "turn off",
-        "stop"
+        "stop",
+        "clear storage",
+        "clear data"
     )
 
     val DEVICE_ADMIN_CLASSES = listOf(
@@ -43,62 +164,23 @@ internal object AntiTamperRules {
         "AppDetails",
         "InstalledAppDetails",
         "AppInfo",
-        "DrawOverlayDetails",
-        "OverlaySettings",
-        "UsageAccessDetails",
-        "HighPowerDetail",
-        "WriteSettings",
         "SpaActivity",
         "SubSettings"
     )
 
-    val APP_INFO_CONTEXT_TEXTS = listOf(
+    val UNINSTALL_APP_INFO_CONTEXT_TEXTS = listOf(
         "uninstall",
         "force stop",
         "storage & cache",
         "storage and cache",
         "clear storage",
         "clear data",
-        "app info",
-        "display over other apps",
-        "draw over other apps",
-        "appear on top",
-        "usage access",
-        "modify system settings",
-        "battery optimization"
+        "app info"
     )
 
     val APP_HEADER_VIEW_IDS = listOf(
         "com.android.settings:id/entity_header_title",
         "com.android.settings:id/app_detail_title"
-    )
-
-    val ACCESSIBILITY_TOGGLE_CLASSES = listOf(
-        "ToggleAccessibilityServicePreferenceFragment",
-        "AccessibilityDetailsSettingsFragment",
-        "ToggleFeaturePreferenceFragment",
-        "ToggleScreenMagnificationPreferenceFragment",
-        "AccessibilitySettings",
-        "SpaActivity",
-        "SubSettings"
-    )
-
-    val ACCESSIBILITY_CONTEXT_TEXTS = listOf(
-        "use night_guard",
-        "use night guard",
-        "shortcut",
-        "accessibility",
-        "downloaded apps",
-        "downloaded services",
-        "installed apps",
-        "installed services"
-    )
-
-    val STOP_CONFIRMATION_TEXTS = listOf(
-        "stop night_guard",
-        "stop night guard",
-        "turn off night_guard",
-        "turn off night guard"
     )
 
     val FACTORY_RESET_TEXTS = listOf(

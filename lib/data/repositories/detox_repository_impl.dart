@@ -148,36 +148,48 @@ class DetoxRepositoryImpl implements DetoxRepository {
   }
 
   @override
-  Future<void> setNoVpnSafeSearch(bool enabled) async {
+  Future<void> cancelCategoryDisable(ContentCategory category) async {
     try {
-      final updated = await _dataSource.setNoVpnSafeSearch(enabled);
-      if (!updated) {
-        throw const DetoxException('Cannot disable SafeSearch during an active session.');
+      final canceled = await _dataSource.cancelCategoryDisable(category);
+      if (!canceled) {
+        throw const DetoxException('Failed to cancel filter timer.');
       }
     } on DetoxException {
       rethrow;
     } on PlatformException catch (e) {
-      throw DetoxException(e.message ?? 'Failed to update SafeSearch.');
+      throw DetoxException(e.message ?? 'Failed to cancel filter timer.');
     }
   }
 
   @override
-  Future<void> setExtraCategoryEnabled({
-    required String category,
-    required bool enabled,
-  }) async {
+  Future<void> setPreventUninstall(bool enabled) async {
     try {
-      final updated = await _dataSource.setExtraCategoryBlocking(
-        category: category,
-        enabled: enabled,
-      );
+      final updated = await _dataSource.setPreventUninstall(enabled);
       if (!updated) {
-        throw const DetoxException('Cannot weaken filters during an active session.');
+        throw const DetoxException('Failed to update Prevent Uninstall.');
       }
     } on DetoxException {
       rethrow;
     } on PlatformException catch (e) {
-      throw DetoxException(e.message ?? 'Failed to update filter.');
+      throw DetoxException(e.message ?? 'Failed to update Prevent Uninstall.');
+    }
+  }
+
+  @override
+  Future<void> cancelPreventUninstallDisable() async {
+    try {
+      final canceled = await _dataSource.cancelPreventUninstallDisable();
+      if (!canceled) {
+        throw const DetoxException(
+          'Failed to cancel Prevent Uninstall cooldown.',
+        );
+      }
+    } on DetoxException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DetoxException(
+        e.message ?? 'Failed to cancel Prevent Uninstall cooldown.',
+      );
     }
   }
 

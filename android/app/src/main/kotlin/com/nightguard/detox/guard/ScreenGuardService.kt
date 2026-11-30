@@ -1,7 +1,6 @@
 package com.nightguard.detox.guard
 
 import android.app.Activity
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -25,9 +24,7 @@ class ScreenGuardService : Service() {
 
     companion object {
         private const val TAG = "ScreenGuardService"
-        private const val CHANNEL_ID = "screen_guard_channel"
         private const val ALERT_CHANNEL_ID = "screen_guard_alerts_channel"
-        private const val NOTIFICATION_ID = 2002
         private const val NOTIFICATION_ID_INTERRUPTED = 2003
 
         const val ACTION_START = "com.nightguard.detox.guard.ACTION_START"
@@ -121,7 +118,7 @@ class ScreenGuardService : Service() {
                         if (DetoxPreferences(this).isScreenGuardEnabled) {
                             showInterruptedNotification(
                                 this,
-                                "MediaProjection was stopped by Android/EMUI. Tap to re-enable."
+                                "AI Screen Guard was paused in the background. Tap to re-enable."
                             )
                         }
                         stopSelf()
@@ -131,7 +128,7 @@ class ScreenGuardService : Service() {
         } catch (t: Throwable) {
             Log.e(TAG, "Failed in onStartCommand", t)
             ProtectionNotificationManager.updateScreenGuard(this, false)
-            val message = t.message ?: "Failed to start MediaProjection"
+            val message = t.message ?: "Failed to start AI Screen Guard"
             ScreenGuardController.notifyProjectionStartResult(false, message)
             ScreenGuardController.stop(reason = "Startup failed: $message")
             runCatching { stopSelf() }
@@ -146,9 +143,9 @@ class ScreenGuardService : Service() {
             if (prefs.isScreenGuardEnabled && wasRunning) {
                 showInterruptedNotification(
                     this,
-                    "AI Screen Guard service was stopped by Android/EMUI. Tap to re-enable."
+                    "AI Screen Guard was paused in the background. Tap to re-enable."
                 )
-                ScreenGuardController.stop(reason = "AI Screen Guard service was stopped by Android/EMUI.")
+                ScreenGuardController.stop(reason = "AI Screen Guard was paused in the background.")
             } else {
                 ScreenGuardController.stop()
             }
@@ -180,23 +177,6 @@ class ScreenGuardService : Service() {
             Log.e(TAG, "startForegroundCompat failed", t)
         }
     }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "AI Screen Guard", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "On-device local NSFW screen protection"
-            }
-            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        }
-    }
-
-    private fun createNotification(): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Night Guard AI Shield")
-            .setContentText("On-device screen protection is active")
-            .setSmallIcon(android.R.drawable.ic_secure)
-            .setOngoing(true)
-            .build()
 
     @Suppress("DEPRECATION")
     private fun extractParcelableIntent(intent: Intent?, key: String): Intent? {

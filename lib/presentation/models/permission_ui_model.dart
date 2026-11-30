@@ -33,7 +33,7 @@ extension DetoxPermissionUiX on DetoxPermission {
     ),
     DetoxPermission.usageStats => const PermissionUiInfo(
       title: 'Usage Access',
-      subtitle: 'Watchdog fallback to detect and block tampering attempts.',
+      subtitle: 'Backup protection to detect tampering attempts.',
       actionLabel: 'Grant',
       icon: Icons.query_stats_rounded,
     ),

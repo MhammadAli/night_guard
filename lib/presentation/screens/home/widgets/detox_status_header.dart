@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/night_guard_colors.dart';
 
-/// Shield emblem, protection status, and clean-streak/block insights header on the Home dashboard.
+/// Shield emblem, protection status, and block insights header on the Home dashboard.
 class DetoxStatusHeader extends StatelessWidget {
   final bool isActive;
   final bool allPermissionsGranted;
-  final int streakDays;
   final int todayBlocksCount;
   final int totalBlocksCount;
 
@@ -13,7 +12,6 @@ class DetoxStatusHeader extends StatelessWidget {
     super.key,
     required this.isActive,
     required this.allPermissionsGranted,
-    this.streakDays = 0,
     this.todayBlocksCount = 0,
     this.totalBlocksCount = 0,
   });
@@ -88,27 +86,18 @@ class DetoxStatusHeader extends StatelessWidget {
           children: [
             Expanded(
               child: _InsightStatPill(
-                icon: Icons.local_fire_department_rounded,
-                color: NightGuardColors.gold,
-                label: 'Streak',
-                value: '${streakDays}d',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _InsightStatPill(
                 icon: Icons.today_rounded,
                 color: NightGuardColors.indigoSoft,
                 label: 'Today',
                 value: '$todayBlocksCount',
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: _InsightStatPill(
                 icon: Icons.shield_moon_rounded,
                 color: NightGuardColors.emerald,
-                label: 'Blocked',
+                label: 'Total Blocked',
                 value: '$totalBlocksCount',
               ),
             ),
@@ -135,7 +124,7 @@ class _InsightStatPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: NightGuardColors.surface,
         borderRadius: BorderRadius.circular(16),
@@ -146,12 +135,12 @@ class _InsightStatPill extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 6),
               Text(
                 value,
                 style: const TextStyle(
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: NightGuardColors.textPrimary,
                 ),
@@ -162,7 +151,7 @@ class _InsightStatPill extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11,
+              fontSize: 11.5,
               color: NightGuardColors.textMuted,
               fontWeight: FontWeight.w600,
             ),

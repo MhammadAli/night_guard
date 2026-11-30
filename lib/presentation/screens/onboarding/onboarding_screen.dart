@@ -120,7 +120,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       _StepDot(
                         index: 1,
                         current: _stepIndex,
-                        label: 'OEM Check',
+                        label: 'Battery Setup',
                       ),
                       const Expanded(child: Divider(indent: 8, endIndent: 8)),
                       _StepDot(

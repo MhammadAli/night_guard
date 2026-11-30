@@ -1,4 +1,4 @@
-/// Snapshot of user-managed blacklist/whitelist rules and extra filter toggles.
+/// Snapshot of user-managed blacklist/whitelist rules for apps, domains, and words/phrases.
 class CustomListsConfig {
   final List<String> blockedApps;
   final List<String> whitelistedApps;
@@ -8,11 +8,6 @@ class CustomListsConfig {
   final List<String> blockedPhrases;
   final List<String> whitelistedWords;
   final List<String> whitelistedPhrases;
-  final bool safeSearchEnabled;
-  final bool shoppingBlocked;
-  final bool datingBlocked;
-  final bool gamingBlocked;
-  final bool aiBlocked;
 
   const CustomListsConfig({
     this.blockedApps = const [],
@@ -23,11 +18,6 @@ class CustomListsConfig {
     this.blockedPhrases = const [],
     this.whitelistedWords = const [],
     this.whitelistedPhrases = const [],
-    this.safeSearchEnabled = true,
-    this.shoppingBlocked = false,
-    this.datingBlocked = false,
-    this.gamingBlocked = false,
-    this.aiBlocked = false,
   });
 
   const CustomListsConfig.empty() : this();
@@ -51,11 +41,6 @@ class CustomListsConfig {
     List<String>? blockedPhrases,
     List<String>? whitelistedWords,
     List<String>? whitelistedPhrases,
-    bool? safeSearchEnabled,
-    bool? shoppingBlocked,
-    bool? datingBlocked,
-    bool? gamingBlocked,
-    bool? aiBlocked,
   }) {
     return CustomListsConfig(
       blockedApps: blockedApps ?? this.blockedApps,
@@ -66,11 +51,6 @@ class CustomListsConfig {
       blockedPhrases: blockedPhrases ?? this.blockedPhrases,
       whitelistedWords: whitelistedWords ?? this.whitelistedWords,
       whitelistedPhrases: whitelistedPhrases ?? this.whitelistedPhrases,
-      safeSearchEnabled: safeSearchEnabled ?? this.safeSearchEnabled,
-      shoppingBlocked: shoppingBlocked ?? this.shoppingBlocked,
-      datingBlocked: datingBlocked ?? this.datingBlocked,
-      gamingBlocked: gamingBlocked ?? this.gamingBlocked,
-      aiBlocked: aiBlocked ?? this.aiBlocked,
     );
   }
 
@@ -94,12 +74,7 @@ class CustomListsConfig {
         _listEquals(other.blockedWords, blockedWords) &&
         _listEquals(other.blockedPhrases, blockedPhrases) &&
         _listEquals(other.whitelistedWords, whitelistedWords) &&
-        _listEquals(other.whitelistedPhrases, whitelistedPhrases) &&
-        other.safeSearchEnabled == safeSearchEnabled &&
-        other.shoppingBlocked == shoppingBlocked &&
-        other.datingBlocked == datingBlocked &&
-        other.gamingBlocked == gamingBlocked &&
-        other.aiBlocked == aiBlocked;
+        _listEquals(other.whitelistedPhrases, whitelistedPhrases);
   }
 
   @override
@@ -112,10 +87,5 @@ class CustomListsConfig {
     Object.hashAll(blockedPhrases),
     Object.hashAll(whitelistedWords),
     Object.hashAll(whitelistedPhrases),
-    safeSearchEnabled,
-    shoppingBlocked,
-    datingBlocked,
-    gamingBlocked,
-    aiBlocked,
   );
 }

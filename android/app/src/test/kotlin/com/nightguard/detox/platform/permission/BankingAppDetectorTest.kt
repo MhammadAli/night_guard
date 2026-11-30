@@ -71,13 +71,10 @@ class BankingAppDetectorTest {
             override var endMinute = 0
             override var isScheduled = false
             override var isActive = false
-            override var isShoppingBlockingEnabled = false
             override var isDatingBlockingEnabled = false
-            override var isGamingBlockingEnabled = false
-            override var isAiAppBlockingEnabled = false
             override var isAdultBlockingEnabled = true
-            override var isDrugsBlockingEnabled = true
-            override var isGamblingBlockingEnabled = true
+            override var isDrugsBlockingEnabled = false
+            override var isGamblingBlockingEnabled = false
             override var isWhiteSpaceAllow = true
             override var isNoVpnSafeSearchOn = true
             override var isScreenGuardEnabled = false

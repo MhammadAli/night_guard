@@ -1,8 +1,5 @@
 package com.nightguard.detox
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -18,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import androidx.core.app.NotificationCompat
 import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.platform.enforcement.DetoxServiceController
 import com.nightguard.detox.platform.enforcement.ProtectionNotificationManager
@@ -28,9 +24,7 @@ class DetoxOverlayService : Service() {
 
     companion object {
         private const val TAG = "DetoxOverlayService"
-        private const val NOTIFICATION_CHANNEL_ID = "detox_overlay_channel"
-        private const val NOTIFICATION_ID = 1001
-        private const val PENALTY_DURATION_MS = 3_000L
+        private const val PENALTY_DURATION_MS = 5_000L
 
         @Volatile
         var isRunning = false
@@ -197,27 +191,4 @@ class DetoxOverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                "Detox Active Session",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Keeps the detox overlay active"
-            }
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.createNotificationChannel(channel)
-        }
-    }
-
-    private fun createNotification(): Notification {
-        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-            .setContentTitle("Detox Active")
-            .setContentText("Your scheduled detox session is currently running.")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setOngoing(true)
-            .build()
-    }
 }

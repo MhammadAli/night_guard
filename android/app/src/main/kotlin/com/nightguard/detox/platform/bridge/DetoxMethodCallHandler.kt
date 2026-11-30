@@ -6,6 +6,7 @@ import com.nightguard.detox.data.preferences.DetoxPreferences
 import com.nightguard.detox.domain.engine.ContentMatchingEngine
 import com.nightguard.detox.domain.engine.KeywordRuleNormalizer
 import com.nightguard.detox.domain.engine.UrlNormalizerEngine
+import com.nightguard.detox.domain.model.BlockCategory
 import com.nightguard.detox.domain.model.DetoxScheduleEvaluator
 import com.nightguard.detox.domain.model.DetoxScheduleWindow
 import com.nightguard.detox.platform.enforcement.DetoxScheduler
@@ -104,19 +105,15 @@ class DetoxMethodCallHandler(
 
                 "completeOnboarding" -> {
                     prefs.isOnboardingCompleted = true
-                    prefs.ensureProtectionStarted()
                     result.success(true)
                 }
 
                 "getDetoxState" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     DetoxServiceController.startWatcherIfPermitted(context, permissionManager)
 
                     val hasAccessibility = permissionManager.isAccessibilityServiceEnabled()
-                    if (hasAccessibility || prefs.isScreenGuardEnabled || prefs.isScheduled) {
-                        prefs.ensureProtectionStarted()
-                    }
-
                     val config = prefs.getScheduleConfig()
                     val windowsPayload = prefs.getScheduleWindows().map { w ->
                         mapOf(
@@ -146,16 +143,22 @@ class DetoxMethodCallHandler(
                         "hasUsageStatsPermission" to permissionManager.hasUsageStatsPermission(),
                         "isIgnoringBatteryOptimizations" to permissionManager.isIgnoringBatteryOptimizations(),
                         "hasAccessibilityPermission" to hasAccessibility,
-                        "isNoVpnSafeSearchOn" to prefs.isNoVpnSafeSearchOn,
-                        "isAdultBlockingEnabled" to prefs.isAdultBlockingEnabled,
+                        "isAdultBlockingEnabled" to true,
                         "isDrugsBlockingEnabled" to prefs.isDrugsBlockingEnabled,
                         "isGamblingBlockingEnabled" to prefs.isGamblingBlockingEnabled,
-                        "isShoppingBlockingEnabled" to prefs.isShoppingBlockingEnabled,
                         "isDatingBlockingEnabled" to prefs.isDatingBlockingEnabled,
-                        "isGamingBlockingEnabled" to prefs.isGamingBlockingEnabled,
-                        "isAiAppBlockingEnabled" to prefs.isAiAppBlockingEnabled,
+                        "drugsDisableUnlockAtMillis" to prefs.getCategoryDisableUnlockAtMillis(
+                            DetoxPreferences.COOLDOWN_KEY_DRUGS
+                        ),
+                        "gamblingDisableUnlockAtMillis" to prefs.getCategoryDisableUnlockAtMillis(
+                            DetoxPreferences.COOLDOWN_KEY_GAMBLING
+                        ),
+                        "datingDisableUnlockAtMillis" to prefs.getCategoryDisableUnlockAtMillis(
+                            DetoxPreferences.COOLDOWN_KEY_DATING
+                        ),
+                        "isPreventUninstallEnabled" to prefs.isPreventUninstallEnabled,
+                        "preventUninstallUnlockAtMillis" to prefs.getPreventUninstallUnlockAtMillis(),
                         "isOnboardingCompleted" to prefs.isOnboardingCompleted,
-                        "streakDays" to prefs.computeCleanStreakDays(),
                         "todayBlocksCount" to prefs.todayBlocksCount,
                         "totalBlocksCount" to prefs.totalBlocksCount,
                         "userBlockedApps" to prefs.userBlockedApps.sorted(),
@@ -170,69 +173,90 @@ class DetoxMethodCallHandler(
                     result.success(state)
                 }
 
-                "setNoVpnSafeSearch" -> {
-                    reconcileStaleActiveState()
-                    val enabled = call.argument<Boolean>("enabled") ?: true
-                    if (prefs.isActive && !enabled) {
-                        result.success(false)
-                        return
-                    }
-                    prefs.isNoVpnSafeSearchOn = enabled
-                    result.success(true)
-                }
-
                 "setCategoryBlocking" -> {
                     reconcileStaleActiveState()
-                    if (prefs.isActive) {
-                        result.success(false)
-                        return
-                    }
-                    val category = call.argument<String>("category")
+                    prefs.reconcileCooldowns()
+                    val category = call.argument<String>("category")?.trim()?.lowercase()
                     val enabled = call.argument<Boolean>("enabled") ?: true
                     when (category) {
                         "adult" -> {
-                            prefs.isAdultBlockingEnabled = enabled
-                            result.success(true)
+                            if (!enabled) {
+                                result.error(
+                                    "ALWAYS_ENABLED",
+                                    "Adult Sites protection is always enabled.",
+                                    null
+                                )
+                            } else {
+                                result.success(true)
+                            }
                         }
-                        "drugs" -> {
-                            prefs.isDrugsBlockingEnabled = enabled
-                            result.success(true)
-                        }
-                        "gambling" -> {
-                            prefs.isGamblingBlockingEnabled = enabled
-                            result.success(true)
+                        "drugs", "gambling", "dating" -> {
+                            if (enabled) {
+                                prefs.cancelCategoryDisableCooldown(category)
+                                setCategoryFlag(category, true)
+                                result.success(true)
+                            } else {
+                                if (prefs.isActive) {
+                                    result.error(
+                                        "SESSION_ACTIVE",
+                                        "Cannot modify content filters during an active session.",
+                                        null
+                                    )
+                                    return
+                                }
+                                if (!getCategoryFlag(category)) {
+                                    result.success(true)
+                                    return
+                                }
+                                prefs.startCategoryDisableCooldown(category)
+                                result.success(true)
+                            }
                         }
                         else -> result.success(false)
                     }
                 }
 
-                "setExtraCategoryBlocking" -> {
-                    reconcileStaleActiveState()
-                    val category = call.argument<String>("category")
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    if (prefs.isActive && !enabled) {
+                "cancelCategoryDisable" -> {
+                    prefs.reconcileCooldowns()
+                    val category = call.argument<String>("category")?.trim()?.lowercase()
+                    if (category == "drugs" || category == "gambling" || category == "dating") {
+                        prefs.cancelCategoryDisableCooldown(category)
+                        result.success(true)
+                    } else {
                         result.success(false)
-                        return
                     }
-                    when (category) {
-                        "shopping" -> {
-                            prefs.isShoppingBlockingEnabled = enabled
-                            result.success(true)
+                }
+
+                "setPreventUninstall" -> {
+                    reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    if (enabled) {
+                        prefs.cancelPreventUninstallDisableCooldown()
+                        prefs.isPreventUninstallEnabled = true
+                        result.success(true)
+                    } else {
+                        if (prefs.isActive) {
+                            result.error(
+                                "SESSION_ACTIVE",
+                                "Cannot disable Prevent Uninstall during an active session.",
+                                null
+                            )
+                            return
                         }
-                        "dating" -> {
-                            prefs.isDatingBlockingEnabled = enabled
+                        if (!prefs.isPreventUninstallEnabled) {
                             result.success(true)
+                            return
                         }
-                        "gaming" -> {
-                            prefs.isGamingBlockingEnabled = enabled
-                            result.success(true)
-                        }
-                        "ai" -> {
-                            prefs.isAiAppBlockingEnabled = enabled
-                            result.success(true)
-                        }
-                        else -> result.success(false)
+                        prefs.startPreventUninstallDisableCooldown()
+                        result.success(true)
                     }
+                }
+
+                "cancelPreventUninstallDisable" -> {
+                    prefs.reconcileCooldowns()
+                    prefs.cancelPreventUninstallDisableCooldown()
+                    result.success(true)
                 }
 
                 "getInstalledApps" -> {
@@ -247,6 +271,7 @@ class DetoxMethodCallHandler(
 
                 "addCustomDomain" -> {
                     reconcileStaleActiveState()
+                    prefs.reconcileCooldowns()
                     val listType = call.argument<String>("listType") ?: "blacklist"
                     val rawDomain = call.argument<String>("domain") ?: ""
                     val normalized = UrlNormalizerEngine.normalizeWebsiteDomain(rawDomain)
@@ -259,18 +284,25 @@ class DetoxMethodCallHandler(
                         return
                     }
 
+                    val activeMask = BlockCategory.buildMask(
+                        adultEnabled = true,
+                        drugsEnabled = prefs.isDrugsBlockingEnabled,
+                        gamblingEnabled = prefs.isGamblingBlockingEnabled,
+                        datingEnabled = prefs.isDatingBlockingEnabled
+                    )
+
                     ioScope.launch {
                         val db = BlockedDomainsDatabase.getInstance(context)
                         db.ensureInitialized()
                         ContentMatchingEngine.blockedDomainRepository = db
-                        val bannedCat = ContentMatchingEngine.findBannedDomainCategory(normalized)
+                        val bannedCat = ContentMatchingEngine.findBannedDomainCategory(normalized, activeMask)
 
                         withContext(Dispatchers.Main) {
                             if (listType == "whitelist") {
                                 if (bannedCat != null) {
                                     result.error(
                                         "BANNED_DOMAIN",
-                                        "Cannot whitelist '$normalized' because it is a banned ${bannedCat.categoryCode.lowercase()} domain in Night Guard's database.",
+                                        "Cannot whitelist '$normalized' because it is a restricted ${bannedCat.categoryCode.lowercase()} domain.",
                                         null
                                     )
                                     return@withContext
@@ -284,7 +316,7 @@ class DetoxMethodCallHandler(
                                 if (bannedCat != null) {
                                     result.error(
                                         "ALREADY_IN_DB",
-                                        "'$normalized' is already blocked by Night Guard's built-in ${bannedCat.categoryCode.lowercase()} database.",
+                                        "'$normalized' is already blocked under ${bannedCat.categoryCode.lowercase()} protection.",
                                         null
                                     )
                                     return@withContext
@@ -331,7 +363,7 @@ class DetoxMethodCallHandler(
                             return
                         }
                         if (ContentMatchingEngine.isBuiltInRestrictedKeyword(rawInput)) {
-                            result.error("RESTRICTED_KEYWORD", "Cannot whitelist a built-in explicit keyword.", null)
+                            result.error("RESTRICTED_KEYWORD", "Cannot whitelist a built-in restricted keyword.", null)
                             return
                         }
                         if (entry.isPhrase) {
@@ -454,6 +486,21 @@ class DetoxMethodCallHandler(
             runCatching {
                 result.error("INTERNAL_ERROR", t.message ?: "Unexpected native error.", null)
             }
+        }
+    }
+
+    private fun getCategoryFlag(category: String): Boolean = when (category) {
+        "drugs" -> prefs.isDrugsBlockingEnabled
+        "gambling" -> prefs.isGamblingBlockingEnabled
+        "dating" -> prefs.isDatingBlockingEnabled
+        else -> false
+    }
+
+    private fun setCategoryFlag(category: String, enabled: Boolean) {
+        when (category) {
+            "drugs" -> prefs.isDrugsBlockingEnabled = enabled
+            "gambling" -> prefs.isGamblingBlockingEnabled = enabled
+            "dating" -> prefs.isDatingBlockingEnabled = enabled
         }
     }
 

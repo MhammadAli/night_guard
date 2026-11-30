@@ -31,12 +31,11 @@ abstract interface class DetoxPlatformDataSource {
     required bool enabled,
   });
 
-  Future<bool> setNoVpnSafeSearch(bool enabled);
+  Future<bool> cancelCategoryDisable(ContentCategory category);
 
-  Future<bool> setExtraCategoryBlocking({
-    required String category,
-    required bool enabled,
-  });
+  Future<bool> setPreventUninstall(bool enabled);
+
+  Future<bool> cancelPreventUninstallDisable();
 
   Future<List<Map<Object?, Object?>>> getInstalledApps();
 
@@ -169,22 +168,27 @@ class MethodChannelDetoxDataSource implements DetoxPlatformDataSource {
   }
 
   @override
-  Future<bool> setNoVpnSafeSearch(bool enabled) async {
+  Future<bool> cancelCategoryDisable(ContentCategory category) async {
     final result = await _methodChannel.invokeMethod<bool>(
-      'setNoVpnSafeSearch',
+      'cancelCategoryDisable',
+      {'category': category.name},
+    );
+    return result ?? false;
+  }
+
+  @override
+  Future<bool> setPreventUninstall(bool enabled) async {
+    final result = await _methodChannel.invokeMethod<bool>(
+      'setPreventUninstall',
       {'enabled': enabled},
     );
     return result ?? false;
   }
 
   @override
-  Future<bool> setExtraCategoryBlocking({
-    required String category,
-    required bool enabled,
-  }) async {
+  Future<bool> cancelPreventUninstallDisable() async {
     final result = await _methodChannel.invokeMethod<bool>(
-      'setExtraCategoryBlocking',
-      {'category': category, 'enabled': enabled},
+      'cancelPreventUninstallDisable',
     );
     return result ?? false;
   }

@@ -11,7 +11,7 @@ import '../../../cubit/screen_guard_cubit.dart';
 import '../../../cubit/screen_guard_state.dart';
 import 'permissions_bottom_sheet.dart';
 
-/// Modal sheet for controlling the native AI Screen Guard, strict mode, and OEM battery settings.
+/// Modal sheet for controlling the on-device AI Screen Guard, strict mode, and battery settings.
 class ScreenGuardBottomSheet extends StatefulWidget {
   final bool isSessionActive;
   final bool enableLivePolling;
@@ -65,7 +65,6 @@ class ScreenGuardBottomSheet extends StatefulWidget {
 
 class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
   Timer? _pollTimer;
-  bool _showDiagnostics = false;
 
   @override
   void initState() {
@@ -123,9 +122,9 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
             oemLower.contains('huawei') || oemLower.contains('honor');
         final baseStopMessage = status.lastStopReason.isNotEmpty
             ? status.lastStopReason
-            : 'AI Screen Guard was stopped in the background. Tap Start to resume.';
+            : 'AI Screen Guard was paused in the background. Tap Start to resume.';
         final interruptedMessage = isHuaweiOrHonor
-            ? '$baseStopMessage On Huawei/EMUI, also lock Night Guard in Recent Apps (swipe down on its card) so closing the app does not stop screen capture.'
+            ? '$baseStopMessage On Huawei devices, also lock Night Guard in Recent Apps (swipe down on its card) to keep protection active.'
             : baseStopMessage;
 
         return SafeArea(
@@ -167,7 +166,7 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Runs 100% locally via NudeNet FP32 on CPU/XNNPACK with silent Android 11+ capture (MediaProjection fallback on Android 9-10).',
+                  'All processing is done locally on your device.',
                   style: TextStyle(
                     fontSize: 13,
                     color: NightGuardColors.textSecondary,
@@ -178,7 +177,7 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                   const SizedBox(height: 14),
                   const InfoBanner(
                     message:
-                        'ONNX model nudenet_320n.onnx not found in assets/models/. Run tools/prepare_models.py.',
+                        'AI Screen Guard files are unavailable. Please reinstall the app.',
                     accentColor: NightGuardColors.amber,
                     isAlert: true,
                   ),
@@ -187,16 +186,6 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                   const SizedBox(height: 14),
                   InfoBanner(
                     message: interruptedMessage,
-                    accentColor: NightGuardColors.amber,
-                    isAlert: true,
-                  ),
-                ],
-                if (status.lastScreenSecure ||
-                    status.framesSkippedSecure > 0) ...[
-                  const SizedBox(height: 14),
-                  const InfoBanner(
-                    message:
-                        'Private/Incognito tabs and protected apps block Android screen capture (FLAG_SECURE). AI image detection works on normal browser tabs and standard apps.',
                     accentColor: NightGuardColors.amber,
                     isAlert: true,
                   ),
@@ -277,7 +266,7 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                             ),
                             SizedBox(height: 2),
                             Text(
-                              'Also blocks high-confidence exposed buttocks (>=78%, >=1.5% area).',
+                              'Stricter filtering for partially explicit visual content.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: NightGuardColors.textSecondary,
@@ -297,130 +286,6 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
                         activeThumbColor: NightGuardColors.textPrimary,
                         activeTrackColor: NightGuardColors.indigo,
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SurfaceCard(
-                  padding: const EdgeInsets.all(14),
-                  borderRadius: 16,
-                  backgroundColor: NightGuardColors.canvas,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 10,
-                        children: [
-                          _MetricItem(
-                            label: 'Capture',
-                            value: status.captureMode.isEmpty
-                                ? 'Standby'
-                                : (status.captureMode.contains('Silent')
-                                      ? 'Silent'
-                                      : 'Projection'),
-                          ),
-                          _MetricItem(
-                            label: 'Cadence',
-                            value: status.formattedCadence,
-                          ),
-                          _MetricItem(
-                            label: 'Blocked',
-                            value: '${status.blocksTriggered}',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      InkWell(
-                        onTap: () {
-                          setState(() {
-                            _showDiagnostics = !_showDiagnostics;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.analytics_outlined,
-                                size: 16,
-                                color: NightGuardColors.textSecondary,
-                              ),
-                              const SizedBox(width: 6),
-                              const Expanded(
-                                child: Text(
-                                  'Diagnostics',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: NightGuardColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                              Icon(
-                                _showDiagnostics
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                                size: 20,
-                                color: NightGuardColors.textSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (_showDiagnostics) ...[
-                        const Divider(height: 16),
-                        Wrap(
-                          spacing: 16,
-                          runSpacing: 10,
-                          children: [
-                            _MetricItem(
-                              label: 'Captured',
-                              value: '${status.framesCaptured}',
-                            ),
-                            _MetricItem(
-                              label: 'Evaluated',
-                              value: '${status.framesEvaluated}',
-                            ),
-                            _MetricItem(
-                              label: 'Secure Skipped',
-                              value: '${status.framesSkippedSecure}',
-                            ),
-                            _MetricItem(
-                              label: 'Last Score',
-                              value:
-                                  '${(status.lastMaxScore * 100).toStringAsFixed(0)}%',
-                            ),
-                            _MetricItem(
-                              label: 'Inference',
-                              value: '${status.lastInferenceMs}ms',
-                            ),
-                            _MetricItem(
-                              label: 'Model RAM',
-                              value: status.modelLoaded ? 'Warm' : 'Idle',
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Last App: ${status.lastForegroundApp.isEmpty ? 'Waiting for browser/social app...' : status.lastForegroundApp}',
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: NightGuardColors.textSecondary,
-                          ),
-                        ),
-                        if (status.lastTopLabel.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            'Last Class: ${status.lastTopLabel}',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: NightGuardColors.gold,
-                            ),
-                          ),
-                        ],
-                      ],
                     ],
                   ),
                 ),
@@ -474,40 +339,5 @@ class _ScreenGuardBottomSheetState extends State<ScreenGuardBottomSheet> {
       Navigator.pop(context);
       PermissionsBottomSheet.show(context);
     }
-  }
-}
-
-class _MetricItem extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _MetricItem({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 92,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: NightGuardColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: NightGuardColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

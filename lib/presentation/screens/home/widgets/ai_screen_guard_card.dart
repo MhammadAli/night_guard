@@ -40,16 +40,13 @@ class AiScreenGuardCard extends StatelessWidget {
             ? NightGuardColors.amber
             : NightGuardColors.indigoSoft;
 
-        final modeLabel = status.captureMode.isEmpty
-            ? 'On-device AI'
-            : status.captureMode;
         final subtitle = isActive
-            ? '$modeLabel • ${status.formattedCadence} cadence • ${status.blocksTriggered} blocked'
+            ? 'Active • All processing is done locally on your device'
             : isInterrupted
-            ? 'Stopped in background — tap to re-enable'
+            ? 'Paused in background — tap to resume'
             : status.modelsReady
-            ? '100% offline NudeNet AI screen protection'
-            : 'Model asset missing — run tools/prepare_models.py';
+            ? 'All processing is done locally on your device'
+            : 'Protection files unavailable — please reinstall';
         final pillLabel = isActive
             ? 'Active'
             : isInterrupted
@@ -62,13 +59,16 @@ class AiScreenGuardCard extends StatelessWidget {
             : NightGuardColors.textMuted;
 
         return SurfaceCard(
-          onTap: () {
-            final isSessionActive =
-                context.read<DetoxCubit>().state.status.schedule.isActive;
-            ScreenGuardBottomSheet.show(
+          onTap: () async {
+            final detoxCubit = context.read<DetoxCubit>();
+            final isSessionActive = detoxCubit.state.status.schedule.isActive;
+            await ScreenGuardBottomSheet.show(
               context,
               isSessionActive: isSessionActive,
             );
+            if (context.mounted) {
+              detoxCubit.refresh();
+            }
           },
           padding: const EdgeInsets.all(20),
           borderRadius: 24,

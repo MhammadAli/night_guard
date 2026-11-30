@@ -4,15 +4,17 @@ import 'detox_permission.dart';
 import 'detox_schedule.dart';
 import 'detox_schedule_window.dart';
 
-/// Aggregate entity combining the current detox schedule, permissions, category filters, and insights.
+/// Aggregate entity combining the current detox schedule, permissions, category filters, and protection state.
 class DetoxStatus {
   final DetoxSchedule schedule;
   final Set<DetoxPermission> grantedPermissions;
   final Set<ContentCategory> enabledCategories;
+  final Map<ContentCategory, int> categoryDisableUnlockAtMillis;
+  final bool isPreventUninstallEnabled;
+  final int? preventUninstallUnlockAtMillis;
   final List<DetoxScheduleWindow> scheduleWindows;
   final int? quickLockEndTimeMillis;
   final bool isOnboardingCompleted;
-  final int streakDays;
   final int todayBlocksCount;
   final int totalBlocksCount;
   final CustomListsConfig customLists;
@@ -20,15 +22,13 @@ class DetoxStatus {
   const DetoxStatus({
     required this.schedule,
     required this.grantedPermissions,
-    this.enabledCategories = const {
-      ContentCategory.adult,
-      ContentCategory.drugs,
-      ContentCategory.gambling,
-    },
+    this.enabledCategories = const {ContentCategory.adult},
+    this.categoryDisableUnlockAtMillis = const {},
+    this.isPreventUninstallEnabled = false,
+    this.preventUninstallUnlockAtMillis,
     this.scheduleWindows = const [],
     this.quickLockEndTimeMillis,
     this.isOnboardingCompleted = true,
-    this.streakDays = 0,
     this.todayBlocksCount = 0,
     this.totalBlocksCount = 0,
     this.customLists = const CustomListsConfig.empty(),
@@ -37,15 +37,13 @@ class DetoxStatus {
   const DetoxStatus.initial()
     : schedule = const DetoxSchedule.initial(),
       grantedPermissions = const {},
-      enabledCategories = const {
-        ContentCategory.adult,
-        ContentCategory.drugs,
-        ContentCategory.gambling,
-      },
+      enabledCategories = const {ContentCategory.adult},
+      categoryDisableUnlockAtMillis = const {},
+      isPreventUninstallEnabled = false,
+      preventUninstallUnlockAtMillis = null,
       scheduleWindows = const [],
       quickLockEndTimeMillis = null,
       isOnboardingCompleted = true,
-      streakDays = 0,
       todayBlocksCount = 0,
       totalBlocksCount = 0,
       customLists = const CustomListsConfig.empty();
@@ -54,7 +52,20 @@ class DetoxStatus {
       grantedPermissions.contains(permission);
 
   bool isCategoryEnabled(ContentCategory category) =>
-      enabledCategories.contains(category);
+      category.isAlwaysEnabled || enabledCategories.contains(category);
+
+  int? disableUnlockAtMillis(ContentCategory category) {
+    final unlockAt = categoryDisableUnlockAtMillis[category];
+    return (unlockAt != null && unlockAt > 0) ? unlockAt : null;
+  }
+
+  bool hasPendingDisable(ContentCategory category) =>
+      disableUnlockAtMillis(category) != null;
+
+  bool get isPreventUninstallPendingDisable =>
+      isPreventUninstallEnabled &&
+      preventUninstallUnlockAtMillis != null &&
+      preventUninstallUnlockAtMillis! > 0;
 
   int get totalPermissionsCount => DetoxPermission.values.length;
 
@@ -70,10 +81,13 @@ class DetoxStatus {
     DetoxSchedule? schedule,
     Set<DetoxPermission>? grantedPermissions,
     Set<ContentCategory>? enabledCategories,
+    Map<ContentCategory, int>? categoryDisableUnlockAtMillis,
+    bool? isPreventUninstallEnabled,
+    int? preventUninstallUnlockAtMillis,
+    bool clearPreventUninstallUnlockAt = false,
     List<DetoxScheduleWindow>? scheduleWindows,
     int? quickLockEndTimeMillis,
     bool? isOnboardingCompleted,
-    int? streakDays,
     int? todayBlocksCount,
     int? totalBlocksCount,
     CustomListsConfig? customLists,
@@ -82,12 +96,19 @@ class DetoxStatus {
       schedule: schedule ?? this.schedule,
       grantedPermissions: grantedPermissions ?? this.grantedPermissions,
       enabledCategories: enabledCategories ?? this.enabledCategories,
+      categoryDisableUnlockAtMillis:
+          categoryDisableUnlockAtMillis ?? this.categoryDisableUnlockAtMillis,
+      isPreventUninstallEnabled:
+          isPreventUninstallEnabled ?? this.isPreventUninstallEnabled,
+      preventUninstallUnlockAtMillis: clearPreventUninstallUnlockAt
+          ? null
+          : (preventUninstallUnlockAtMillis ??
+                this.preventUninstallUnlockAtMillis),
       scheduleWindows: scheduleWindows ?? this.scheduleWindows,
       quickLockEndTimeMillis:
           quickLockEndTimeMillis ?? this.quickLockEndTimeMillis,
       isOnboardingCompleted:
           isOnboardingCompleted ?? this.isOnboardingCompleted,
-      streakDays: streakDays ?? this.streakDays,
       todayBlocksCount: todayBlocksCount ?? this.todayBlocksCount,
       totalBlocksCount: totalBlocksCount ?? this.totalBlocksCount,
       customLists: customLists ?? this.customLists,
@@ -106,15 +127,34 @@ class DetoxStatus {
     return true;
   }
 
+  static bool _cooldownMapEquals(
+    Map<ContentCategory, int> a,
+    Map<ContentCategory, int> b,
+  ) {
+    if (identical(a, b)) return true;
+    for (final category in ContentCategory.values) {
+      final av = a[category] ?? 0;
+      final bv = b[category] ?? 0;
+      if (av != bv) return false;
+    }
+    return true;
+  }
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! DetoxStatus ||
         other.schedule != schedule ||
+        !_cooldownMapEquals(
+          other.categoryDisableUnlockAtMillis,
+          categoryDisableUnlockAtMillis,
+        ) ||
+        other.isPreventUninstallEnabled != isPreventUninstallEnabled ||
+        other.preventUninstallUnlockAtMillis !=
+            preventUninstallUnlockAtMillis ||
         !_windowsEqual(other.scheduleWindows, scheduleWindows) ||
         other.quickLockEndTimeMillis != quickLockEndTimeMillis ||
         other.isOnboardingCompleted != isOnboardingCompleted ||
-        other.streakDays != streakDays ||
         other.todayBlocksCount != todayBlocksCount ||
         other.totalBlocksCount != totalBlocksCount ||
         other.customLists != customLists) {
@@ -138,10 +178,14 @@ class DetoxStatus {
     schedule,
     Object.hashAllUnordered(grantedPermissions),
     Object.hashAllUnordered(enabledCategories),
+    Object.hashAllUnordered(
+      categoryDisableUnlockAtMillis.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    isPreventUninstallEnabled,
+    preventUninstallUnlockAtMillis,
     Object.hashAll(scheduleWindows),
     quickLockEndTimeMillis,
     isOnboardingCompleted,
-    streakDays,
     todayBlocksCount,
     totalBlocksCount,
     customLists,

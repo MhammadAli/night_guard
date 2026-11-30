@@ -3,7 +3,7 @@ import '../entities/detox_status.dart';
 import '../exceptions/detox_exception.dart';
 import '../repositories/detox_repository.dart';
 
-/// Toggles blocking for an individual content category when no session is active.
+/// Toggles blocking for an individual content category when allowed.
 class ToggleContentCategory {
   final DetoxRepository _repository;
 
@@ -14,7 +14,10 @@ class ToggleContentCategory {
     required bool enabled,
     required bool isCurrentlyActive,
   }) async {
-    if (isCurrentlyActive) {
+    if (category.isAlwaysEnabled && !enabled) {
+      throw const DetoxException('Adult Sites protection is always enabled.');
+    }
+    if (isCurrentlyActive && !enabled) {
       throw const DetoxException(
         'Cannot modify content filters during an active session.',
       );

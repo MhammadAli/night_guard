@@ -98,7 +98,7 @@ object ScreenGuardController {
         val resolvedReason = when {
             current.isRunning -> ""
             current.lastStopReason.isNotBlank() -> current.lastStopReason
-            interrupted -> "Stopped in background by Android/EMUI (process restarted or cleared from Recents). Tap Start to resume."
+            interrupted -> "AI Screen Guard was paused in the background. Tap Start to resume."
             else -> ""
         }
         return current.copy(
@@ -120,7 +120,7 @@ object ScreenGuardController {
             val timeoutRunnable = Runnable {
                 notifyProjectionStartResult(
                     started = false,
-                    error = "Timed out waiting for MediaProjection service to start."
+                    error = "Timed out waiting for screen protection to start."
                 )
             }
             pendingStartTimeoutRunnable = timeoutRunnable
@@ -179,7 +179,7 @@ object ScreenGuardController {
         releaseAsync(oldResources)
 
         val projectionCapturer = ProjectionCapturer(ctx) {
-            stop(ctx, reason = "MediaProjection was stopped by Android/EMUI.")
+            stop(ctx, reason = "AI Screen Guard was paused in the background. Tap Start to resume.")
             onProjectionStopped()
         }
         try {

@@ -21,12 +21,38 @@ class AntiTamperGuardTest {
             "com.instagram.android"
         )
         for (pkg in normalPackages) {
-            assertFalse("Expected $pkg to be skipped", guard.isTamperRelevantPackage(pkg))
+            assertFalse("Expected $pkg to be skipped", guard.isTamperRelevantPackage(pkg, preventUninstallEnabled = true))
         }
     }
 
     @Test
-    fun `isTamperRelevantPackage matches settings, installers, systemui, OEM managers, and launchers`() {
+    fun `when preventUninstall is OFF only settings and permission controllers are inspected`() {
+        assertTrue(guard.isTamperRelevantPackage("com.android.settings", preventUninstallEnabled = false))
+        assertTrue(guard.isTamperRelevantPackage("com.google.android.permissioncontroller", preventUninstallEnabled = false))
+        assertTrue(guard.isTamperRelevantPackage("com.android.permissioncontroller", preventUninstallEnabled = false))
+
+        val uninstallPackages = listOf(
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.android.vending",
+            "com.huawei.appmarket",
+            "com.huawei.android.launcher",
+            "com.google.android.apps.nexuslauncher"
+        )
+        for (pkg in uninstallPackages) {
+            assertFalse(
+                "Expected $pkg to allow uninstall when Prevent Uninstall is OFF",
+                guard.isTamperRelevantPackage(pkg, preventUninstallEnabled = false)
+            )
+            assertTrue(
+                "Expected $pkg to be guarded when Prevent Uninstall is ON",
+                guard.isTamperRelevantPackage(pkg, preventUninstallEnabled = true)
+            )
+        }
+    }
+
+    @Test
+    fun `when preventUninstall is ON matches settings, installers, systemui, OEM managers, and launchers`() {
         val sensitivePackages = listOf(
             "com.android.settings",
             "com.google.android.packageinstaller",
@@ -41,12 +67,13 @@ class AntiTamperGuardTest {
             "com.google.android.apps.nexuslauncher"
         )
         for (pkg in sensitivePackages) {
-            assertTrue("Expected $pkg to be inspected", guard.isTamperRelevantPackage(pkg))
+            assertTrue("Expected $pkg to be inspected", guard.isTamperRelevantPackage(pkg, preventUninstallEnabled = true))
         }
         assertTrue(
             guard.isTamperRelevantPackage(
                 "com.example.custom",
-                "com.android.systemui.user.ui.dialog.UserSwitchDialog"
+                "com.android.systemui.user.ui.dialog.UserSwitchDialog",
+                preventUninstallEnabled = true
             )
         )
     }

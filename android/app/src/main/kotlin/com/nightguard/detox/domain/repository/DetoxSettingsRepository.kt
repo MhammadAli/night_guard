@@ -10,10 +10,7 @@ interface DetoxSettingsRepository {
     var endMinute: Int
     var isScheduled: Boolean
     var isActive: Boolean
-    var isShoppingBlockingEnabled: Boolean
     var isDatingBlockingEnabled: Boolean
-    var isGamingBlockingEnabled: Boolean
-    var isAiAppBlockingEnabled: Boolean
     var isAdultBlockingEnabled: Boolean
     var isDrugsBlockingEnabled: Boolean
     var isGamblingBlockingEnabled: Boolean
@@ -26,12 +23,12 @@ interface DetoxSettingsRepository {
     var customUserBlockedWebsites: Set<String>
     var customBlockedKeywords: Set<String>
 
-    var isOnboardingCompleted: Boolean
-        get() = true
+    var isPreventUninstallEnabled: Boolean
+        get() = false
         set(_) {}
 
-    var protectionStartTimeMs: Long
-        get() = 0L
+    var isOnboardingCompleted: Boolean
+        get() = true
         set(_) {}
 
     var totalBlocksCount: Int
@@ -80,9 +77,21 @@ interface DetoxSettingsRepository {
 
     fun saveScheduleWindows(windows: List<DetoxScheduleWindow>) {}
 
-    fun ensureProtectionStarted(nowMs: Long = System.currentTimeMillis()) {}
-
     fun recordBlockEvent(nowMs: Long = System.currentTimeMillis()) {}
 
-    fun computeCleanStreakDays(nowMs: Long = System.currentTimeMillis()): Int = 0
+    fun startPreventUninstallDisableCooldown(): Long = 0L
+
+    fun cancelPreventUninstallDisableCooldown() {}
+
+    fun getPreventUninstallUnlockAtMillis(): Long = 0L
+
+    fun startCategoryDisableCooldown(category: String): Long = 0L
+
+    fun cancelCategoryDisableCooldown(category: String) {}
+
+    fun getCategoryDisableUnlockAtMillis(category: String): Long = 0L
+
+    fun reconcileCooldowns() {}
+
+    fun hasAnyPendingCooldown(): Boolean = false
 }

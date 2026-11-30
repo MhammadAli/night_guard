@@ -41,7 +41,7 @@ class ScreenGuardMethodCallHandler(
 
                 "stopScreenGuard" -> {
                     reconcileStaleActiveState()
-                    if (prefs.isScheduled && prefs.isActive) {
+                    if (prefs.isActive) {
                         result.success(false)
                         return
                     }
@@ -53,7 +53,7 @@ class ScreenGuardMethodCallHandler(
 
                 "setStrictMode" -> {
                     reconcileStaleActiveState()
-                    if (prefs.isScheduled && prefs.isActive) {
+                    if (prefs.isActive) {
                         result.success(false)
                         return
                     }
@@ -91,7 +91,7 @@ class ScreenGuardMethodCallHandler(
         if (!ModelAssetStager.areModelsBundled(activity)) {
             result.error(
                 "MODELS_MISSING",
-                "ONNX model asset nudenet_320n.onnx is missing. Run tools/prepare_models.py first.",
+                "AI Screen Guard files are unavailable. Please reinstall the app.",
                 null
             )
             return
@@ -190,7 +190,7 @@ class ScreenGuardMethodCallHandler(
             } catch (e: Exception) {
                 ScreenGuardController.notifyProjectionStartResult(
                     started = false,
-                    error = e.message ?: "Failed to start ScreenGuardService."
+                    error = e.message ?: "Failed to start AI Screen Guard."
                 )
             }
             true

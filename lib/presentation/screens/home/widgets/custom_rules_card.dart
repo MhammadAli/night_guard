@@ -8,7 +8,7 @@ import '../../../cubit/detox_cubit.dart';
 import '../../../cubit/detox_state.dart';
 import '../../rules/custom_rules_screen.dart';
 
-/// Compact Home card navigating to Custom Rules (Apps, Words/Phrases, Domains, Extra Filters).
+/// Compact Home card navigating to Custom Lists (Apps, Words/Phrases, Domains).
 class CustomRulesCard extends StatelessWidget {
   const CustomRulesCard({super.key});
 
@@ -16,9 +16,7 @@ class CustomRulesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<DetoxCubit, DetoxState>(
       builder: (context, state) {
-        final lists = state.status.customLists;
-        final ruleCount = lists.totalRulesCount;
-        final safeLabel = lists.safeSearchEnabled ? 'SafeSearch On' : 'SafeSearch Off';
+        final ruleCount = state.status.customLists.totalRulesCount;
 
         return SurfaceCard(
           onTap: () {
@@ -49,7 +47,7 @@ class CustomRulesCard extends StatelessWidget {
                       children: [
                         const Expanded(
                           child: Text(
-                            'Custom Lists & Filters',
+                            'Custom Lists',
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
@@ -67,9 +65,9 @@ class CustomRulesCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 5),
-                    Text(
-                      'Apps, exact words/phrases, domains • $safeLabel',
-                      style: const TextStyle(
+                    const Text(
+                      'Apps, words, phrases & domains',
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: NightGuardColors.textSecondary,
                         height: 1.35,

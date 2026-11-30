@@ -65,6 +65,15 @@ class _FakeDetoxRepository implements DetoxRepository {
   }
 
   @override
+  Future<void> cancelCategoryDisable(ContentCategory category) async {}
+
+  @override
+  Future<void> setPreventUninstall(bool enabled) async {}
+
+  @override
+  Future<void> cancelPreventUninstallDisable() async {}
+
+  @override
   Stream<DetoxSessionEvent> watchSessionEvents() => const Stream.empty();
 
   @override
@@ -91,12 +100,6 @@ class _FakeDetoxRepository implements DetoxRepository {
 
   @override
   Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
-
-  @override
-  Future<void> setExtraCategoryEnabled({required String category, required bool enabled}) async {}
-
-  @override
-  Future<void> setNoVpnSafeSearch(bool enabled) async {}
 
   @override
   Future<void> startQuickFocus(int durationMinutes) async {}
@@ -207,7 +210,22 @@ void main() {
       expect(result.schedule.isScheduled, isFalse);
     });
 
-    test('ToggleContentCategory rejects changes during active session', () async {
+    test('ToggleContentCategory rejects disabling Adult Sites', () async {
+      final repo = _FakeDetoxRepository();
+      final useCase = ToggleContentCategory(repo);
+
+      await expectLater(
+        () => useCase(
+          category: ContentCategory.adult,
+          enabled: false,
+          isCurrentlyActive: false,
+        ),
+        throwsA(isA<DetoxException>()),
+      );
+      expect(repo.categoryUpdateCalled, isFalse);
+    });
+
+    test('ToggleContentCategory rejects disabling during active session', () async {
       final repo = _FakeDetoxRepository();
       final useCase = ToggleContentCategory(repo);
 
@@ -222,20 +240,21 @@ void main() {
       expect(repo.categoryUpdateCalled, isFalse);
     });
 
-    test('ToggleContentCategory updates category state when inactive', () async {
+    test('ToggleContentCategory enables Dating & Drugs when inactive', () async {
       final repo = _FakeDetoxRepository();
       final useCase = ToggleContentCategory(repo);
 
       final result = await useCase(
-        category: ContentCategory.drugs,
-        enabled: false,
+        category: ContentCategory.dating,
+        enabled: true,
         isCurrentlyActive: false,
       );
 
       expect(repo.categoryUpdateCalled, isTrue);
-      expect(result.isCategoryEnabled(ContentCategory.drugs), isFalse);
+      expect(result.isCategoryEnabled(ContentCategory.dating), isTrue);
       expect(result.isCategoryEnabled(ContentCategory.adult), isTrue);
-      expect(result.isCategoryEnabled(ContentCategory.gambling), isTrue);
+      expect(result.isCategoryEnabled(ContentCategory.drugs), isFalse);
+      expect(result.isCategoryEnabled(ContentCategory.gambling), isFalse);
     });
   });
 

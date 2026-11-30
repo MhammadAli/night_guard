@@ -8,7 +8,7 @@ import '../../../domain/entities/installed_app.dart';
 import '../../cubit/detox_cubit.dart';
 import '../../cubit/detox_state.dart';
 
-/// Manages split Blacklist/Whitelist rules for Apps, Words/Phrases, Domains, and Extra Filters.
+/// Manages split Blacklist/Whitelist rules for Apps, Words/Phrases, and Domains.
 class CustomRulesScreen extends StatefulWidget {
   const CustomRulesScreen({super.key});
 
@@ -29,7 +29,7 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -118,8 +118,8 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
       final saved = outcome.result!;
       _setFeedback(
         saved.isPhrase
-            ? 'Saved phrase normalized without spaces: "${saved.normalized}"'
-            : 'Saved exact standalone word: "${saved.normalized}"',
+            ? 'Added phrase rule: "$raw"'
+            : 'Added whole-word rule: "${saved.normalized}"',
       );
     }
   }
@@ -129,17 +129,15 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Custom Lists & Filters',
+          'Custom Lists',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         bottom: TabBar(
           controller: _tabController,
-          isScrollable: true,
           tabs: const [
             Tab(text: 'Apps'),
             Tab(text: 'Words & Phrases'),
             Tab(text: 'Domains'),
-            Tab(text: 'Extra Filters'),
           ],
         ),
       ),
@@ -148,7 +146,6 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
           final status = state.status;
           final lists = status.customLists;
           final isLocked = status.schedule.isActive;
-          final cubit = context.read<DetoxCubit>();
 
           return Column(
             children: [
@@ -186,7 +183,6 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
                     _buildAppsTab(lists),
                     _buildWordsTab(lists),
                     _buildDomainsTab(lists),
-                    _buildExtraFiltersTab(cubit, lists, isLocked),
                   ],
                 ),
               ),
@@ -241,7 +237,7 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         const SizedBox(height: 12),
         InfoBanner(
           message: _listMode == 'whitelist'
-              ? 'Whitelisted apps are excluded from AI Screen Guard and social text scanning.'
+              ? 'Whitelisted apps are excluded from AI Screen Guard and text scanning.'
               : 'Blacklisted apps are immediately blocked whenever you try to open them.',
           accentColor: NightGuardColors.indigoSoft,
         ),
@@ -326,7 +322,7 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         const SizedBox(height: 12),
         const InfoBanner(
           message:
-              'Tip: Write multi-word phrases (e.g. "adult video") instead of short single words to avoid false positives. Phrases are normalized with all spaces removed; single words match only as exact standalone words.',
+              'Tip: Multi-word phrases (e.g. "adult video") help avoid accidental blocks. Single words match only as whole words.',
           accentColor: NightGuardColors.gold,
         ),
         const SizedBox(height: 14),
@@ -406,8 +402,8 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
         const SizedBox(height: 12),
         InfoBanner(
           message: _listMode == 'whitelist'
-              ? 'Domains are checked against Night Guard\'s blocked database first — banned domains cannot be whitelisted.'
-              : 'Domains are checked against the built-in database first to avoid duplicates.',
+              ? 'Domains already covered by active built-in protection cannot be whitelisted.'
+              : 'Add specific websites you want blocked across browsers.',
           accentColor: NightGuardColors.indigoSoft,
         ),
         const SizedBox(height: 14),
@@ -457,115 +453,6 @@ class _CustomRulesScreenState extends State<CustomRulesScreen>
             ],
           ),
       ],
-    );
-  }
-
-  Widget _buildExtraFiltersTab(
-    DetoxCubit cubit,
-    CustomListsConfig lists,
-    bool isLocked,
-  ) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _FilterToggleCard(
-          title: 'Strict SafeSearch Enforcement',
-          subtitle:
-              'Forces strict SafeSearch across Google, Bing, DuckDuckGo, Yahoo, Yandex & Brave.',
-          value: lists.safeSearchEnabled,
-          locked: isLocked && lists.safeSearchEnabled,
-          onChanged: cubit.setNoVpnSafeSearch,
-        ),
-        const SizedBox(height: 10),
-        _FilterToggleCard(
-          title: 'Shopping Sites',
-          subtitle: 'Block major online shopping platforms.',
-          value: lists.shoppingBlocked,
-          locked: isLocked && lists.shoppingBlocked,
-          onChanged: (v) => cubit.setExtraCategory('shopping', v),
-        ),
-        const SizedBox(height: 10),
-        _FilterToggleCard(
-          title: 'Dating Sites',
-          subtitle: 'Block dating sites and web portals.',
-          value: lists.datingBlocked,
-          locked: isLocked && lists.datingBlocked,
-          onChanged: (v) => cubit.setExtraCategory('dating', v),
-        ),
-        const SizedBox(height: 10),
-        _FilterToggleCard(
-          title: 'Gaming Sites',
-          subtitle: 'Block browser gaming and game store portals.',
-          value: lists.gamingBlocked,
-          locked: isLocked && lists.gamingBlocked,
-          onChanged: (v) => cubit.setExtraCategory('gaming', v),
-        ),
-        const SizedBox(height: 10),
-        _FilterToggleCard(
-          title: 'AI Chat & Generation Sites',
-          subtitle: 'Block web-based AI tools and image generators.',
-          value: lists.aiBlocked,
-          locked: isLocked && lists.aiBlocked,
-          onChanged: (v) => cubit.setExtraCategory('ai', v),
-        ),
-      ],
-    );
-  }
-}
-
-class _FilterToggleCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final bool value;
-  final bool locked;
-  final ValueChanged<bool> onChanged;
-
-  const _FilterToggleCard({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.locked,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      borderRadius: 16,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14.5,
-                    color: NightGuardColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: NightGuardColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: locked ? null : onChanged,
-            activeThumbColor: NightGuardColors.textPrimary,
-            activeTrackColor: NightGuardColors.indigo,
-          ),
-        ],
-      ),
     );
   }
 }

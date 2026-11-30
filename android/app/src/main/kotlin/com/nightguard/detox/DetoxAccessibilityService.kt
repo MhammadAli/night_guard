@@ -70,7 +70,6 @@ class DetoxAccessibilityService : AccessibilityService() {
         try {
             instance = this
             prefs = DetoxPreferences(applicationContext)
-            prefs.ensureProtectionStarted()
             BankingAppDetector.seedFromSettings(prefs)
 
             val blockedDb = BlockedDomainsDatabase.getInstance(applicationContext)
@@ -155,8 +154,21 @@ class DetoxAccessibilityService : AccessibilityService() {
                 return
             }
 
+            val preventUninstallEnabled = if (::prefs.isInitialized) {
+                prefs.reconcileCooldowns()
+                prefs.isPreventUninstallEnabled
+            } else {
+                false
+            }
+            val hasActiveCooldown = if (::prefs.isInitialized) prefs.hasAnyPendingCooldown() else false
+
             val checkTamper = !isDoingSettingPermissionRequest &&
-                antiTamperGuard.isTamperRelevantPackage(eventPkg, event.className?.toString())
+                antiTamperGuard.isTamperRelevantPackage(
+                    packageName = eventPkg,
+                    className = event.className?.toString(),
+                    preventUninstallEnabled = preventUninstallEnabled,
+                    hasActiveCooldown = hasActiveCooldown
+                )
             val checkBrowser = ::browserContentInspector.isInitialized &&
                 browserContentInspector.shouldInspectEvent(eventType, eventPkg)
 
@@ -171,7 +183,9 @@ class DetoxAccessibilityService : AccessibilityService() {
                     event = event,
                     rootNode = rootNode,
                     sourceNode = sourceNode,
-                    isDoingPermissionRequest = isDoingSettingPermissionRequest
+                    isDoingPermissionRequest = isDoingSettingPermissionRequest,
+                    preventUninstallEnabled = preventUninstallEnabled,
+                    hasActiveCooldown = hasActiveCooldown
                 )
                 if (tamperMessage != null) {
                     enforceTamperBlock(tamperMessage)

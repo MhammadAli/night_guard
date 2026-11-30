@@ -54,10 +54,7 @@ object ContentMatchingEngine {
     val customUserWhitelistedKeywords = CopyOnWriteArraySet<String>()
     val customUserWhitelistedPhrases = CopyOnWriteArraySet<String>()
 
-    @Volatile var overrideShoppingBlocking: Boolean? = null
     @Volatile var overrideDatingBlocking: Boolean? = null
-    @Volatile var overrideGamingBlocking: Boolean? = null
-    @Volatile var overrideAiBlocking: Boolean? = null
     @Volatile var overrideAdultBlocking: Boolean? = null
     @Volatile var overrideDrugsBlocking: Boolean? = null
     @Volatile var overrideGamblingBlocking: Boolean? = null
@@ -72,13 +69,17 @@ object ContentMatchingEngine {
         cachedCustomRules = null
     }
 
-    fun findBannedDomainCategory(rawDomain: String): BlockCategory? {
+    fun findBannedDomainCategory(
+        rawDomain: String,
+        categoryMask: Long = BlockCategory.ALL_MASK
+    ): BlockCategory? {
+        if (categoryMask == 0L) return null
         val repo = blockedDomainRepository ?: return null
         val normalized = UrlNormalizerEngine.normalizeWebsiteDomain(rawDomain) ?: return null
         val candidates = UrlNormalizerEngine.extractCandidateStrippedHierarchy(normalized)
         if (candidates.isEmpty()) return null
-        val mask = repo.findMatchingCategoryMask(candidates, BlockCategory.ALL_MASK)
-        return BlockCategory.firstMatching(mask)
+        val mask = repo.findMatchingCategoryMask(candidates, categoryMask)
+        return BlockCategory.firstMatching(mask and categoryMask)
     }
 
     fun isBuiltInRestrictedKeyword(rawInput: String): Boolean {
@@ -178,53 +179,9 @@ object ContentMatchingEngine {
 
     private fun checkDomainBlocklists(
         domain: String,
-        isShoppingEnabled: Boolean,
-        isDatingEnabled: Boolean,
-        isGamingEnabled: Boolean,
-        isAiEnabled: Boolean,
         activeCategoryMask: Long,
         userBlockedList: Set<String>
     ): ContentMatchResult? {
-        if (isShoppingEnabled && matchesAnyInList(domain, DomainBlocklistCatalog.SHOPPING_DOMAINS)) {
-            return ContentMatchResult(
-                shouldBlock = true,
-                title = "Shopping Blocked",
-                message = "Online shopping is currently restricted.",
-                category = "SHOPPING",
-                matchedTerm = domain
-            )
-        }
-
-        if (isDatingEnabled && matchesAnyInList(domain, DomainBlocklistCatalog.DATING_DOMAINS)) {
-            return ContentMatchResult(
-                shouldBlock = true,
-                title = "Dating Site Blocked",
-                message = "Dating sites are currently restricted.",
-                category = "DATING",
-                matchedTerm = domain
-            )
-        }
-
-        if (isGamingEnabled && matchesAnyInList(domain, DomainBlocklistCatalog.GAMING_DOMAINS)) {
-            return ContentMatchResult(
-                shouldBlock = true,
-                title = "Gaming Blocked",
-                message = "Gaming platforms are currently restricted.",
-                category = "GAMING",
-                matchedTerm = domain
-            )
-        }
-
-        if (isAiEnabled && matchesAnyInList(domain, DomainBlocklistCatalog.AI_TOOL_DOMAINS)) {
-            return ContentMatchResult(
-                shouldBlock = true,
-                title = "AI App Blocked",
-                message = "AI tool access is restricted.",
-                category = "AI_TOOL",
-                matchedTerm = domain
-            )
-        }
-
         if (userBlockedList.isNotEmpty() && matchesAnyInList(domain, userBlockedList)) {
             return ContentMatchResult(
                 shouldBlock = true,
@@ -265,22 +222,22 @@ object ContentMatchingEngine {
             return ContentMatchResult(shouldBlock = false)
         }
 
+        settings?.reconcileCooldowns()
+
         val decodedText = UrlNormalizerEngine.decodeUrl(rawContent)
         val normalizedDomain = UrlNormalizerEngine.normalizeWebsiteDomain(decodedText)
 
-        val isShoppingEnabled = overrideShoppingBlocking ?: (settings?.isShoppingBlockingEnabled ?: false)
+        val isAdultEnabled = overrideAdultBlocking ?: true
+        val isDrugsEnabled = overrideDrugsBlocking ?: (settings?.isDrugsBlockingEnabled ?: false)
+        val isGamblingEnabled = overrideGamblingBlocking ?: (settings?.isGamblingBlockingEnabled ?: false)
         val isDatingEnabled = overrideDatingBlocking ?: (settings?.isDatingBlockingEnabled ?: false)
-        val isGamingEnabled = overrideGamingBlocking ?: (settings?.isGamingBlockingEnabled ?: false)
-        val isAiEnabled = overrideAiBlocking ?: (settings?.isAiAppBlockingEnabled ?: false)
-        val isAdultEnabled = overrideAdultBlocking ?: (settings?.isAdultBlockingEnabled ?: true)
-        val isDrugsEnabled = overrideDrugsBlocking ?: (settings?.isDrugsBlockingEnabled ?: true)
-        val isGamblingEnabled = overrideGamblingBlocking ?: (settings?.isGamblingBlockingEnabled ?: true)
         val isWhiteSpaceAllow = overrideWhiteSpaceAllow ?: (settings?.isWhiteSpaceAllow ?: true)
 
         val activeCategoryMask = BlockCategory.buildMask(
             adultEnabled = isAdultEnabled,
             drugsEnabled = isDrugsEnabled,
-            gamblingEnabled = isGamblingEnabled
+            gamblingEnabled = isGamblingEnabled,
+            datingEnabled = isDatingEnabled
         )
 
         val isSearchWithPayload = normalizedDomain != null &&
@@ -311,10 +268,6 @@ object ContentMatchingEngine {
         for (candidate in candidateDomains) {
             checkDomainBlocklists(
                 domain = candidate,
-                isShoppingEnabled = isShoppingEnabled,
-                isDatingEnabled = isDatingEnabled,
-                isGamingEnabled = isGamingEnabled,
-                isAiEnabled = isAiEnabled,
                 activeCategoryMask = activeCategoryMask,
                 userBlockedList = userBlockedList
             )?.let { return it }
@@ -416,10 +369,7 @@ object ContentMatchingEngine {
         customUserBlockedPhrases.clear()
         customUserWhitelistedKeywords.clear()
         customUserWhitelistedPhrases.clear()
-        overrideShoppingBlocking = null
         overrideDatingBlocking = null
-        overrideGamingBlocking = null
-        overrideAiBlocking = null
         overrideAdultBlocking = null
         overrideDrugsBlocking = null
         overrideGamblingBlocking = null

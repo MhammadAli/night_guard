@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/night_guard_colors.dart';
 import '../../domain/entities/content_category.dart';
 
-/// UI metadata describing each toggleable content blocklist category.
+/// UI metadata describing each content blocklist category.
 class ContentCategoryUiInfo {
   final String title;
   final String subtitle;
@@ -21,7 +21,7 @@ extension ContentCategoryUiX on ContentCategory {
   ContentCategoryUiInfo get uiInfo => switch (this) {
     ContentCategory.adult => const ContentCategoryUiInfo(
       title: 'Adult Sites',
-      subtitle: 'Blocks explicit websites & adult search terms',
+      subtitle: 'Always blocks explicit sites & enforces SafeSearch',
       icon: Icons.block_rounded,
       accentColor: NightGuardColors.crimson,
     ),
@@ -36,6 +36,12 @@ extension ContentCategoryUiX on ContentCategory {
       subtitle: 'Blocks betting, casino & wagering platforms',
       icon: Icons.casino_outlined,
       accentColor: NightGuardColors.gold,
+    ),
+    ContentCategory.dating => const ContentCategoryUiInfo(
+      title: 'Dating Sites',
+      subtitle: 'Blocks dating & matchmaking websites',
+      icon: Icons.favorite_border_rounded,
+      accentColor: NightGuardColors.indigoSoft,
     ),
   };
 }

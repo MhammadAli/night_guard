@@ -16,7 +16,7 @@ class WordRuleSaveResult {
   const WordRuleSaveResult({required this.normalized, required this.isPhrase});
 }
 
-/// Contract for reading and mutating detox schedules, custom lists, and system permissions.
+/// Contract for reading and mutating detox schedules, custom lists, and protection state.
 abstract interface class DetoxRepository {
   Stream<DetoxSessionEvent> watchSessionEvents();
 
@@ -42,12 +42,11 @@ abstract interface class DetoxRepository {
     required bool enabled,
   });
 
-  Future<void> setNoVpnSafeSearch(bool enabled);
+  Future<void> cancelCategoryDisable(ContentCategory category);
 
-  Future<void> setExtraCategoryEnabled({
-    required String category,
-    required bool enabled,
-  });
+  Future<void> setPreventUninstall(bool enabled);
+
+  Future<void> cancelPreventUninstallDisable();
 
   Future<List<InstalledApp>> getInstalledApps();
 

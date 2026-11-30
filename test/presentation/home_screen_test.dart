@@ -21,6 +21,7 @@ import 'package:night_guard2/presentation/screens/home/home_screen.dart';
 
 class _StubDetoxRepository implements DetoxRepository {
   DetoxStatus status;
+  int? quickFocusMinutesStarted;
 
   _StubDetoxRepository(this.status);
 
@@ -44,13 +45,50 @@ class _StubDetoxRepository implements DetoxRepository {
     required ContentCategory category,
     required bool enabled,
   }) async {
-    final updated = Set<ContentCategory>.from(status.enabledCategories);
     if (enabled) {
-      updated.add(category);
+      final updated = Set<ContentCategory>.from(status.enabledCategories)
+        ..add(category);
+      final cooldowns = Map<ContentCategory, int>.from(
+        status.categoryDisableUnlockAtMillis,
+      )..remove(category);
+      status = status.copyWith(
+        enabledCategories: updated,
+        categoryDisableUnlockAtMillis: cooldowns,
+      );
     } else {
-      updated.remove(category);
+      final cooldowns = Map<ContentCategory, int>.from(
+        status.categoryDisableUnlockAtMillis,
+      )..[category] = DateTime.now().millisecondsSinceEpoch + 24 * 60 * 60 * 1000;
+      status = status.copyWith(categoryDisableUnlockAtMillis: cooldowns);
     }
-    status = status.copyWith(enabledCategories: updated);
+  }
+
+  @override
+  Future<void> cancelCategoryDisable(ContentCategory category) async {
+    final cooldowns = Map<ContentCategory, int>.from(
+      status.categoryDisableUnlockAtMillis,
+    )..remove(category);
+    status = status.copyWith(categoryDisableUnlockAtMillis: cooldowns);
+  }
+
+  @override
+  Future<void> setPreventUninstall(bool enabled) async {
+    if (enabled) {
+      status = status.copyWith(
+        isPreventUninstallEnabled: true,
+        clearPreventUninstallUnlockAt: true,
+      );
+    } else {
+      status = status.copyWith(
+        preventUninstallUnlockAtMillis:
+            DateTime.now().millisecondsSinceEpoch + 72 * 60 * 60 * 1000,
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelPreventUninstallDisable() async {
+    status = status.copyWith(clearPreventUninstallUnlockAt: true);
   }
 
   @override
@@ -82,13 +120,9 @@ class _StubDetoxRepository implements DetoxRepository {
   Future<void> setAppRule({required String listType, required String packageName, required bool add}) async {}
 
   @override
-  Future<void> setExtraCategoryEnabled({required String category, required bool enabled}) async {}
-
-  @override
-  Future<void> setNoVpnSafeSearch(bool enabled) async {}
-
-  @override
-  Future<void> startQuickFocus(int durationMinutes) async {}
+  Future<void> startQuickFocus(int durationMinutes) async {
+    quickFocusMinutesStarted = durationMinutes;
+  }
 }
 
 DetoxCubit _buildCubit(_StubDetoxRepository repo) {
@@ -99,12 +133,13 @@ DetoxCubit _buildCubit(_StubDetoxRepository repo) {
     requestDetoxPermission: RequestDetoxPermission(repo),
     toggleContentCategory: ToggleContentCategory(repo),
     watchDetoxEvents: WatchDetoxEvents(repo),
+    repository: repo,
   );
 }
 
 void main() {
   testWidgets(
-    'HomeScreen locks category switches and hides overlay/edit controls when active',
+    'HomeScreen locks switches, hides FAB/edit controls when active, and omits Streak',
     (tester) async {
       final repo = _StubDetoxRepository(
         DetoxStatus(
@@ -115,6 +150,8 @@ void main() {
             isActive: true,
           ),
           grantedPermissions: DetoxPermission.values.toSet(),
+          todayBlocksCount: 4,
+          totalBlocksCount: 18,
         ),
       );
 
@@ -133,17 +170,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Detox Active'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Total Blocked'), findsOneWidget);
+      expect(find.text('Streak'), findsNothing);
       expect(find.text('Active Detox Window'), findsOneWidget);
-      expect(find.text('DETOX LOCKDOWN ACTIVE'), findsNothing);
       expect(find.text('Schedule'), findsNothing);
-      expect(find.text('Edit Daily Window'), findsNothing);
+      expect(find.text('Lock Now (5m)'), findsNothing);
 
       expect(find.text('Adult Sites'), findsOneWidget);
+      expect(find.text('Always On'), findsOneWidget);
       expect(find.text('Drugs Sites'), findsOneWidget);
       expect(find.text('Gambling Sites'), findsOneWidget);
+      expect(find.text('Dating Sites'), findsOneWidget);
+      expect(find.text('Prevent Uninstall'), findsOneWidget);
 
+      // 3 category switches (Drugs, Gambling, Dating) + 1 Prevent Uninstall switch = 4 switches
       final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches.length, 3);
+      expect(switches.length, 4);
       for (final sw in switches) {
         expect(sw.onChanged, isNull);
       }
@@ -151,7 +194,7 @@ void main() {
   );
 
   testWidgets(
-    'HomeScreen enables category switches when inactive and toggles category state',
+    'HomeScreen enables category immediately, starts 24h cooldown on disable, and triggers Lock Now (5m) FAB',
     (tester) async {
       final repo = _StubDetoxRepository(
         DetoxStatus(
@@ -179,29 +222,59 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final switchesBefore = tester
-          .widgetList<Switch>(find.byType(Switch))
-          .toList();
-      expect(switchesBefore.length, 3);
-      expect(switchesBefore[1].value, isTrue);
-      expect(switchesBefore[1].onChanged, isNotNull);
+      // Default: Drugs, Gambling, Dating, Prevent Uninstall are all OFF
+      final switchesBefore = tester.widgetList<Switch>(find.byType(Switch)).toList();
+      expect(switchesBefore.length, 4);
+      for (final sw in switchesBefore) {
+        expect(sw.value, isFalse);
+        expect(sw.onChanged, isNotNull);
+      }
 
-      await tester.ensureVisible(find.byType(Switch).at(1));
-      await tester.tap(find.byType(Switch).at(1));
+      // Enable Drugs Sites -> activates immediately
+      await tester.ensureVisible(find.byType(Switch).first);
+      await tester.tap(find.byType(Switch).first);
       await tester.pumpAndSettle();
+      expect(cubit.state.status.isCategoryEnabled(ContentCategory.drugs), isTrue);
 
-      expect(
-        cubit.state.status.isCategoryEnabled(ContentCategory.drugs),
-        isFalse,
-      );
-      expect(
-        cubit.state.status.isCategoryEnabled(ContentCategory.adult),
-        isTrue,
-      );
-      expect(
-        cubit.state.status.isCategoryEnabled(ContentCategory.gambling),
-        isTrue,
-      );
+      // Tap Drugs Sites OFF -> shows 24h cooldown confirmation dialog
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Disable Drugs Sites?'), findsOneWidget);
+      await tester.tap(find.text('Start 24h Timer'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.status.hasPendingDisable(ContentCategory.drugs), isTrue);
+      expect(cubit.state.status.isCategoryEnabled(ContentCategory.drugs), isTrue);
+
+      // Tap Cancel on Drugs 24h cooldown
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.status.hasPendingDisable(ContentCategory.drugs), isFalse);
+
+      // Enable Prevent Uninstall -> warning dialog -> confirm
+      await tester.ensureVisible(find.byType(Switch).last);
+      await tester.tap(find.byType(Switch).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Enable Prevent Uninstall?'), findsOneWidget);
+      await tester.tap(find.text('Enable Protection'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.status.isPreventUninstallEnabled, isTrue);
+
+      // Disable Prevent Uninstall -> 72h confirmation dialog
+      await tester.tap(find.byType(Switch).last);
+      await tester.pumpAndSettle();
+      expect(find.text('Disable Prevent Uninstall?'), findsOneWidget);
+      await tester.tap(find.text('Start 72h Timer'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.status.isPreventUninstallPendingDisable, isTrue);
+
+      // Tap Lock Now (5m) FAB -> confirmation dialog -> starts 5-minute Quick Focus
+      expect(find.text('Lock Now (5m)'), findsOneWidget);
+      await tester.tap(find.text('Lock Now (5m)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lock Screen for 5 Minutes?'), findsOneWidget);
+      await tester.tap(find.text('Lock Now'));
+      await tester.pumpAndSettle();
+      expect(repo.quickFocusMinutesStarted, 5);
     },
   );
 }

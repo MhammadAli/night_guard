@@ -22,10 +22,6 @@ class ContentMatchingEngineTest {
         ContentMatchingEngine.resetOverrides()
     }
 
-    // ========================================================================
-    // LAYER 1: WHITELIST VERIFICATION TESTS
-    // ========================================================================
-
     @Test
     fun testBlankContentAllowed() {
         val result = ContentMatchingEngine.evaluateContent("", "com.android.chrome")
@@ -41,7 +37,6 @@ class ContentMatchingEngineTest {
 
     @Test
     fun testSystemSafeDomainsBypass() {
-        // Built-in system domains like wikipedia.org or github.com bypass even if query contains keywords
         val wikiUrl = "https://en.wikipedia.org/wiki/Reproductive_biology"
         val result = ContentMatchingEngine.evaluateContent(wikiUrl, "com.android.chrome")
         assertFalse("System safe domain should be allowed", result.shouldBlock)
@@ -51,12 +46,10 @@ class ContentMatchingEngineTest {
     fun testUserCustomWhitelistBypass() {
         val targetUrl = "https://my-allowed-site.com/page"
 
-        // Before whitelist: will pass if not in lists
         ContentMatchingEngine.customUserBlockedWebsites.add("my-allowed-site.com")
         var result = ContentMatchingEngine.evaluateContent(targetUrl, "com.android.chrome")
         assertTrue("Should be blocked when on blocklist", result.shouldBlock)
 
-        // Add to User Whitelist -> must bypass blocklist!
         ContentMatchingEngine.customUserWhitelist.add("my-allowed-site.com")
         result = ContentMatchingEngine.evaluateContent(targetUrl, "com.android.chrome")
         assertFalse("User whitelisted domain must be allowed", result.shouldBlock)
@@ -64,66 +57,11 @@ class ContentMatchingEngineTest {
 
     @Test
     fun testUserExtensionlessWhitelist() {
-        // User whitelists "github" (without .com or .io)
         ContentMatchingEngine.customUserWhitelistWithoutExtension.add("github")
 
         val githubUrl = "https://github.com/torvalds/linux"
         val result = ContentMatchingEngine.evaluateContent(githubUrl, "com.android.chrome")
         assertFalse("Extensionless whitelist must allow github.com", result.shouldBlock)
-    }
-
-    // ========================================================================
-    // LAYER 2: CATEGORY BLOCKLIST TESTS
-    // ========================================================================
-
-    @Test
-    fun testShoppingCategoryBlocking() {
-        val amazonUrl = "https://www.amazon.com/dp/B08N5WRWNW"
-
-        // Disabled by default
-        ContentMatchingEngine.overrideShoppingBlocking = false
-        var result = ContentMatchingEngine.evaluateContent(amazonUrl, "com.android.chrome")
-        assertFalse("Shopping should be allowed when toggle is off", result.shouldBlock)
-
-        // Enable Shopping
-        ContentMatchingEngine.overrideShoppingBlocking = true
-        result = ContentMatchingEngine.evaluateContent(amazonUrl, "com.android.chrome")
-        assertTrue("Shopping should be blocked when toggle is on", result.shouldBlock)
-        assertEquals("SHOPPING", result.category)
-        assertEquals("Shopping Blocked", result.title)
-    }
-
-    @Test
-    fun testDatingCategoryBlocking() {
-        val tinderUrl = "https://tinder.com/app/recs"
-
-        ContentMatchingEngine.overrideDatingBlocking = true
-        val result = ContentMatchingEngine.evaluateContent(tinderUrl, "com.android.chrome")
-        assertTrue("Dating should be blocked", result.shouldBlock)
-        assertEquals("DATING", result.category)
-        assertEquals("Dating Site Blocked", result.title)
-    }
-
-    @Test
-    fun testGamingCategoryBlocking() {
-        val steamUrl = "https://store.steampowered.com/app/730"
-
-        ContentMatchingEngine.overrideGamingBlocking = true
-        val result = ContentMatchingEngine.evaluateContent(steamUrl, "com.android.chrome")
-        assertTrue("Gaming should be blocked", result.shouldBlock)
-        assertEquals("GAMING", result.category)
-        assertEquals("Gaming Blocked", result.title)
-    }
-
-    @Test
-    fun testAiToolsCategoryBlocking() {
-        val chatGptUrl = "https://chatgpt.com/c/123"
-
-        ContentMatchingEngine.overrideAiBlocking = true
-        val result = ContentMatchingEngine.evaluateContent(chatGptUrl, "com.android.chrome")
-        assertTrue("AI App should be blocked", result.shouldBlock)
-        assertEquals("AI_TOOL", result.category)
-        assertEquals("AI App Blocked", result.title)
     }
 
     @Test
@@ -138,17 +76,12 @@ class ContentMatchingEngineTest {
     }
 
     @Test
-    fun testSubdomainHierarchyMatching() {
-        ContentMatchingEngine.overrideShoppingBlocking = true
-        // sub.deals.amazon.com should match amazon.com
-        val subUrl = "https://sub.deals.amazon.com/product/123"
+    fun testSubdomainHierarchyMatchingOnUserBlockedWebsites() {
+        ContentMatchingEngine.customUserBlockedWebsites.add("example.com")
+        val subUrl = "https://sub.deals.example.com/product/123"
         val result = ContentMatchingEngine.evaluateContent(subUrl, "com.android.chrome")
         assertTrue("Subdomain must match parent domain in blocklist", result.shouldBlock)
     }
-
-    // ========================================================================
-    // LAYER 3: REGEX & KEYWORD TOKEN ENGINE TESTS
-    // ========================================================================
 
     @Test
     fun testRestrictedKeywordMatching() {
@@ -160,7 +93,6 @@ class ContentMatchingEngineTest {
 
     @Test
     fun testFalsePositivePreventionWithWordBoundaries() {
-        // Words like "assistant" or "classic" shouldn't trigger "ass"
         val benignUrl1 = "https://assistant.google.com/"
         val result1 = ContentMatchingEngine.evaluateContent(benignUrl1, "com.android.chrome")
         assertFalse("Word boundary must prevent matching 'ass' inside 'assistant'", result1.shouldBlock)
@@ -200,7 +132,6 @@ class ContentMatchingEngineTest {
     fun testAntiEvasionSpacingWhenWhiteSpaceDisallowed() {
         ContentMatchingEngine.overrideWhiteSpaceAllow = false
 
-        // Spaced out evasion: "p o r n"
         val evasiveQuery = "search?q=p%20o%20r%20n%20video"
         val result = ContentMatchingEngine.evaluateContent(evasiveQuery, "com.android.chrome")
         assertTrue("Spaced out query must be blocked when whitespace is disallowed", result.shouldBlock)
@@ -218,16 +149,13 @@ class ContentMatchingEngineTest {
         assertEquals("ADULT_KEYWORD", result.category)
     }
 
-    // ========================================================================
-    // CATEGORY BITMASK SQLITE REPOSITORY TESTS
-    // ========================================================================
-
     @Test
-    fun testCategoryBitmaskMatchingRespectsIndividualCategoryToggles() {
+    fun testCategoryBitmaskDefaultsAndIndividualTogglesIncludingDating() {
         val domainMap = mapOf(
             "adultexamplecom" to BlockCategory.ADULT.bitFlag,
             "medstoreexamplecom" to BlockCategory.DRUGS.bitFlag,
-            "0betcom" to BlockCategory.GAMBLING.bitFlag
+            "0betcom" to BlockCategory.GAMBLING.bitFlag,
+            "tindercom" to BlockCategory.DATING.bitFlag
         )
         ContentMatchingEngine.blockedDomainRepository = object : BlockedDomainRepository {
             override fun findMatchingCategoryMask(
@@ -244,10 +172,18 @@ class ContentMatchingEngineTest {
             }
         }
 
-        // All enabled: all 3 block with their respective category codes
-        val adultRes = ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome")
-        assertTrue(adultRes.shouldBlock)
-        assertEquals("ADULT", adultRes.category)
+        // Defaults: Adult is ALWAYS enabled; Drugs, Gambling, Dating are OFF by default
+        val adultDefault = ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome")
+        assertTrue(adultDefault.shouldBlock)
+        assertEquals("ADULT", adultDefault.category)
+        assertFalse(ContentMatchingEngine.evaluateContent("https://medstore-example.com", "com.android.chrome").shouldBlock)
+        assertFalse(ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome").shouldBlock)
+        assertFalse(ContentMatchingEngine.evaluateContent("https://tinder.com/app", "com.android.chrome").shouldBlock)
+
+        // Enable Drugs, Gambling, Dating
+        ContentMatchingEngine.overrideDrugsBlocking = true
+        ContentMatchingEngine.overrideGamblingBlocking = true
+        ContentMatchingEngine.overrideDatingBlocking = true
 
         val drugsRes = ContentMatchingEngine.evaluateContent("https://medstore-example.com", "com.android.chrome")
         assertTrue(drugsRes.shouldBlock)
@@ -257,22 +193,17 @@ class ContentMatchingEngineTest {
         assertTrue(gamblingRes.shouldBlock)
         assertEquals("GAMBLING", gamblingRes.category)
 
-        // Disable Drugs only: drugs domain allowed, adult & gambling remain blocked
+        val datingRes = ContentMatchingEngine.evaluateContent("https://tinder.com/app", "com.android.chrome")
+        assertTrue(datingRes.shouldBlock)
+        assertEquals("DATING", datingRes.category)
+
+        // Disable Drugs only: drugs allowed, adult/gambling/dating remain blocked
         ContentMatchingEngine.overrideDrugsBlocking = false
         assertFalse(ContentMatchingEngine.evaluateContent("https://medstore-example.com", "com.android.chrome").shouldBlock)
         assertTrue(ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome").shouldBlock)
         assertTrue(ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome").shouldBlock)
-
-        // Disable Adult only: adult domain & built-in adult keywords are disabled
-        ContentMatchingEngine.overrideAdultBlocking = false
-        assertFalse(ContentMatchingEngine.evaluateContent("https://adultexample.com/v", "com.android.chrome").shouldBlock)
-        assertFalse(ContentMatchingEngine.evaluateContent("https://random-forum.org/porn", "com.android.chrome").shouldBlock)
-        assertTrue(ContentMatchingEngine.evaluateContent("https://m.0bet.com/live", "com.android.chrome").shouldBlock)
+        assertTrue(ContentMatchingEngine.evaluateContent("https://tinder.com/app", "com.android.chrome").shouldBlock)
     }
-
-    // ========================================================================
-    // SEARCH ENGINE QUERIES, PROXIES & PREVIEW PAGE TESTS
-    // ========================================================================
 
     @Test
     fun testRestrictedSearchQueriesBlockedAcrossAllSearchEngines() {
@@ -331,11 +262,9 @@ class ContentMatchingEngineTest {
     fun testPreviewPageOriginAndTitleDetection() {
         ContentMatchingEngine.customUserBlockedWebsites.add("hardx.com")
 
-        // Preview sheet :id/origin text
         val originResult = ContentMatchingEngine.evaluateContent("www.hardx.com", "com.android.chrome")
         assertTrue("Preview sheet origin domain must be blocked", originResult.shouldBlock)
 
-        // Preview sheet :id/title text
         val titleResult = ContentMatchingEngine.evaluateContent(
             "Watch All Alyx Star Porn Videos | H...",
             "com.android.chrome"

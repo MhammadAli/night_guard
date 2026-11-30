@@ -18,12 +18,25 @@ class BlockOverlayManager(
     private val context: Context
 ) : OverlayBlocker {
 
+    companion object {
+        internal fun formatDetectionReason(result: Tier2Result): String {
+            val rawLabel = result.topLabel?.trim().orEmpty()
+            if (rawLabel.isEmpty()) return "Explicit visual content"
+            return rawLabel
+                .split('_')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { word ->
+                    word.lowercase().replaceFirstChar { ch -> ch.uppercase() }
+                }
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val prefs = DetoxPreferences(context.applicationContext)
 
     override fun triggerBlock(result: Tier2Result, foregroundPackage: String?) {
-        val label = result.topLabel?.replace('_', ' ')?.lowercase() ?: "explicit content"
-        val message = "Explicit visual content ($label) was detected and blocked on screen."
+        val reason = formatDetectionReason(result)
+        val message = "Reason: $reason"
 
         runCatching { prefs.recordBlockEvent() }
 
@@ -43,7 +56,7 @@ class BlockOverlayManager(
                 DetoxServiceController.startPenaltyOverlay(
                     context = context,
                     message = message,
-                    title = "NSFW Screen Blocked"
+                    title = "Explicit Content Blocked"
                 )
             } catch (t: Throwable) {
                 Log.e("BlockOverlayManager", "Failed to trigger block overlay", t)

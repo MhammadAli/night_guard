@@ -6,7 +6,7 @@ import 'package:night_guard2/domain/entities/detox_permission.dart';
 
 void main() {
   group('DetoxStatusModel', () {
-    test('defaults unconfigured 00:00-00:00 schedule to 22:00-07:00', () {
+    test('defaults unconfigured 00:00-00:00 schedule to 22:00-07:00 with Adult always enabled and others off', () {
       final model = DetoxStatusModel.fromMap({
         'startHour': 0,
         'startMinute': 0,
@@ -27,14 +27,12 @@ void main() {
       expect(entity.isGranted(DetoxPermission.exactAlarm), isTrue);
       expect(entity.grantedPermissionsCount, 1);
       expect(entity.missingPermissionsCount, 4);
-      expect(entity.enabledCategories, {
-        ContentCategory.adult,
-        ContentCategory.drugs,
-        ContentCategory.gambling,
-      });
+      expect(entity.enabledCategories, {ContentCategory.adult});
+      expect(entity.isPreventUninstallEnabled, isFalse);
+      expect(entity.preventUninstallUnlockAtMillis, isNull);
     });
 
-    test('maps configured schedule, permissions, and category switches accurately', () {
+    test('maps configured schedule, permissions, category cooldowns, and Prevent Uninstall accurately', () {
       final model = DetoxStatusModel.fromMap({
         'startHour': 21,
         'startMinute': 30,
@@ -47,10 +45,15 @@ void main() {
         'hasUsageStatsPermission': true,
         'isIgnoringBatteryOptimizations': true,
         'hasAccessibilityPermission': true,
-        'isAdultBlockingEnabled': true,
-        'isDrugsBlockingEnabled': false,
-        'isGamblingBlockingEnabled': true,
-        'streakDays': 5,
+        'isAdultBlockingEnabled': false, // Always forced to true
+        'isDrugsBlockingEnabled': true,
+        'isGamblingBlockingEnabled': false,
+        'isDatingBlockingEnabled': true,
+        'drugsDisableUnlockAtMillis': 1700000086400,
+        'gamblingDisableUnlockAtMillis': 0,
+        'datingDisableUnlockAtMillis': 0,
+        'isPreventUninstallEnabled': true,
+        'preventUninstallUnlockAtMillis': 1700000259200,
         'todayBlocksCount': 3,
         'totalBlocksCount': 12,
         'isOnboardingCompleted': false,
@@ -66,9 +69,14 @@ void main() {
       expect(entity.allPermissionsGranted, isTrue);
       expect(entity.grantedPermissionsCount, DetoxPermission.values.length);
       expect(entity.isCategoryEnabled(ContentCategory.adult), isTrue);
-      expect(entity.isCategoryEnabled(ContentCategory.drugs), isFalse);
-      expect(entity.isCategoryEnabled(ContentCategory.gambling), isTrue);
-      expect(entity.streakDays, 5);
+      expect(entity.isCategoryEnabled(ContentCategory.drugs), isTrue);
+      expect(entity.isCategoryEnabled(ContentCategory.gambling), isFalse);
+      expect(entity.isCategoryEnabled(ContentCategory.dating), isTrue);
+      expect(entity.disableUnlockAtMillis(ContentCategory.drugs), 1700000086400);
+      expect(entity.disableUnlockAtMillis(ContentCategory.dating), isNull);
+      expect(entity.isPreventUninstallEnabled, isTrue);
+      expect(entity.isPreventUninstallPendingDisable, isTrue);
+      expect(entity.preventUninstallUnlockAtMillis, 1700000259200);
       expect(entity.todayBlocksCount, 3);
       expect(entity.totalBlocksCount, 12);
       expect(entity.isOnboardingCompleted, isFalse);

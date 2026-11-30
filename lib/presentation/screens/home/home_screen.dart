@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/night_guard_colors.dart';
 import '../../../core/widgets/info_banner.dart';
+import '../../../domain/entities/detox_permission.dart';
 import '../../cubit/detox_cubit.dart';
 import '../../cubit/detox_state.dart';
 import '../../cubit/screen_guard_cubit.dart';
@@ -13,6 +14,7 @@ import 'widgets/custom_rules_card.dart';
 import 'widgets/detox_status_header.dart';
 import 'widgets/empty_schedule_card.dart';
 import 'widgets/permissions_bottom_sheet.dart';
+import 'widgets/prevent_uninstall_card.dart';
 import 'widgets/protection_setup_banner.dart';
 import 'widgets/scheduled_session_card.dart';
 
@@ -32,6 +34,37 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute<void>(builder: (_) => const ScheduleScreen()),
     );
+  }
+
+  Future<void> _handleLockNowTap(BuildContext context, DetoxState state) async {
+    if (!state.status.isGranted(DetoxPermission.overlay)) {
+      await PermissionsBottomSheet.show(context);
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: NightGuardColors.surface,
+        title: const Text('Lock Screen for 5 Minutes?'),
+        content: const Text(
+          'Your device will lock down immediately for 5 minutes and cannot be unlocked early.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lock Now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await context.read<DetoxCubit>().startQuickFocus(5);
+    }
   }
 
   void _maybePromptOnboarding(DetoxState state) {
@@ -85,6 +118,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
             ],
           ),
+          floatingActionButton: (!state.isLoading && !schedule.isActive)
+              ? FloatingActionButton.extended(
+                  onPressed: state.isSubmitting
+                      ? null
+                      : () => _handleLockNowTap(context, state),
+                  backgroundColor: NightGuardColors.indigo,
+                  foregroundColor: NightGuardColors.textPrimary,
+                  icon: const Icon(Icons.lock_clock_rounded),
+                  label: const Text(
+                    'Lock Now (5m)',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                )
+              : null,
           body: state.isLoading
               ? const Center(child: CircularProgressIndicator())
               : SafeArea(
@@ -108,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (context, constraints) {
                         return SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
                               minHeight: constraints.maxHeight - 32,
@@ -142,7 +189,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   isActive: schedule.isActive,
                                   allPermissionsGranted:
                                       status.allPermissionsGranted,
-                                  streakDays: status.streakDays,
                                   todayBlocksCount: status.todayBlocksCount,
                                   totalBlocksCount: status.totalBlocksCount,
                                 ),
@@ -161,13 +207,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const SizedBox(height: 20),
                                 ContentFiltersCard(
                                   enabledCategories: status.enabledCategories,
+                                  categoryDisableUnlockAtMillis:
+                                      status.categoryDisableUnlockAtMillis,
                                   isLocked: schedule.isActive,
                                   onToggle: (category, enabled) => context
                                       .read<DetoxCubit>()
                                       .toggleCategory(category, enabled),
+                                  onCancelDisable: (category) => context
+                                      .read<DetoxCubit>()
+                                      .cancelCategoryDisable(category),
                                 ),
                                 const SizedBox(height: 16),
                                 const AiScreenGuardCard(),
+                                const SizedBox(height: 16),
+                                const PreventUninstallCard(),
                                 const SizedBox(height: 16),
                                 const CustomRulesCard(),
                                 const SizedBox(height: 16),
