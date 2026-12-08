@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Night Guard</title>
+  <style>
+    :root {
+      --bg: #060b1a;
+      --surface: #0f172a;
+      --surface-alt: #131d36;
+      --border: #1e293b;
+      --gold: #fbbf24;
+      --gold-soft: rgba(251, 191, 36, 0.14);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #34d399;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+
+    .hero {
+      background: linear-gradient(145deg, var(--surface) 0%, #0b1328 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      margin-bottom: 24px;
+    }
+
+    .badge {
+      display: inline-block;
+      background-color: var(--gold-soft);
+      color: var(--gold);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px 18px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .meta strong {
+      color: var(--text);
+      display: block;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 2px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      margin-bottom: 18px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+      color: var(--gold);
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 1.02rem;
+      color: var(--text);
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--muted);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul, ol {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    li strong {
+      color: var(--text);
+    }
+
+    code {
+      background-color: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 0.88em;
+      color: var(--gold);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .highlight {
+      background-color: var(--surface-alt);
+      border-left: 3px solid var(--emerald);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    a {
+      color: var(--gold);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 18px 14px 44px;
+      }
+
+      .hero,
+      .card {
+        padding: 18px;
+      }
+
+      h1 {
+        font-size: 1.55rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <span class="badge">100% On-Device &amp; Offline</span>
+      <h1>Privacy Policy for Night Guard</h1>
+      <p>
+        Night Guard is a digital wellbeing, scheduled screen lockdown, on-device AI screen guard,
+        and content protection application for Android. Your privacy is built into the architecture:
+        everything stays on your device.
+      </p>
+      <div class="meta">
+        <div>
+          <strong>Effective Date</strong>
+          December 8, 2026
+        </div>
+        <div>
+          <strong>Application ID</strong>
+          <code>com.nightguard.detox</code>
+        </div>
+        <div>
+          <strong>Developer / Provider</strong>
+          Muhammad Ali Amin Ali Refaey
+        </div>
+        <div>
+          <strong>Contact Email</strong>
+          <a href="mailto:Mohammed180726@feng.bu.edu.eg">Mohammed180726@feng.bu.edu.eg</a>
+        </div>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>1. 100% Offline Privacy Guarantee</h2>
+      <ul>
+        <li><strong>No Internet Permission in Release Builds:</strong> Night Guard release builds do not request the Android <code>INTERNET</code> permission. The app cannot send or receive data over any network.</li>
+        <li><strong>No Accounts or Sign-In:</strong> You do not need to register or provide personal details to use Night Guard.</li>
+        <li><strong>No Analytics, Trackers, or Ads:</strong> Night Guard contains no third-party analytics SDKs, telemetry, behavioral tracking, or advertising SDKs.</li>
+        <li><strong>No Cloud Uploads or Sharing:</strong> No browsing history, screen frames, app usage logs, custom rules, or personal data ever leave your device or are shared with the developer or any third party.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>2. Information Stored Locally on Your Device</h2>
+      <p>
+        All settings and protection data remain strictly in your device's private app storage
+        (Android <code>SharedPreferences</code> and a local read-only SQLite blocklist database
+        extracted from the app's bundled assets):
+      </p>
+      <ul>
+        <li><strong>Schedule Configuration:</strong> Your scheduled detox windows, active days of the week, and instant focus lock timers.</li>
+        <li><strong>Content Filter Settings:</strong> Enabled blocklist categories (Adult Sites, Drugs Sites, Gambling Sites, and Dating Sites) and SafeSearch enforcement state.</li>
+        <li><strong>Custom Rules (Blacklist &amp; Whitelist):</strong> Apps, exact words, multi-word phrases, and website domains you choose to block or allow.</li>
+        <li><strong>Cooldown Timestamps:</strong> Local unlock timestamps for 24-hour rule/category disable cooldowns and the optional 72-hour Prevent Uninstall disable cooldown.</li>
+        <li><strong>Protection Counters:</strong> Local counts of today's blocks and total blocks shown on your dashboard.</li>
+        <li><strong>Auto-Detected Banking Package Exclusions:</strong> Package identifiers of detected banking, fintech, e-wallet, and authenticator apps stored locally so Night Guard automatically skips inspecting or capturing them.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Android Permissions &amp; Accessibility Disclosure</h2>
+      <p>
+        Night Guard requests only the system permissions needed to deliver its on-device digital
+        wellbeing and content protection features:
+      </p>
+
+      <h3>A. Accessibility Service (<code>BIND_ACCESSIBILITY_SERVICE</code>)</h3>
+      <p>With your explicit consent, Night Guard uses Android's Accessibility Service strictly on-device to:</p>
+      <ol>
+        <li><strong>Browser URL, Search &amp; Preview Filtering:</strong> Inspect address-bar text and browser preview-sheet metadata in supported browsers against the offline 1.24M+ domain database and your custom rules, block restricted pages, and enforce SafeSearch on supported search engines.</li>
+        <li><strong>User-Configured App &amp; Tamper Protection:</strong> Block apps you added to your Blacklist, protect Night Guard's active permissions, and—only when you explicitly enable <strong>Prevent Uninstall</strong> (off by default)—prevent unauthorized uninstallation, Force Stop, or settings bypass attempts.</li>
+        <li><strong>On-Device AI Screen Guard (Android 11+):</strong> When you enable AI Screen Guard on Android 11 or newer, capture transient in-memory screen frames of high-risk apps (browsers, social media, messaging, and video players) to detect explicit visual content locally.</li>
+      </ol>
+      <div class="highlight">
+        Captured screen frames are evaluated immediately in memory by the bundled local ONNX Runtime
+        model (<code>nudenet_320n.onnx</code>) and discarded right away. Screen frames and
+        accessibility text are never written to disk, logged externally, transmitted off-device, or
+        used for model training or profiling.
+      </div>
+
+      <h3>B. Display Over Other Apps (<code>SYSTEM_ALERT_WINDOW</code>)</h3>
+      <p>Displays the full-screen detox countdown lock overlay and content-block screens.</p>
+
+      <h3>C. Usage Access (<code>PACKAGE_USAGE_STATS</code>)</h3>
+      <p>Identifies the foreground app locally for AI Screen Guard app filtering and watchdog tamper protection.</p>
+
+      <h3>D. Media Projection (<code>FOREGROUND_SERVICE_MEDIA_PROJECTION</code>)</h3>
+      <p>
+        Used only as a fallback on <strong>Android 9 and Android 10</strong> devices when you manually start
+        AI Screen Guard. Frames are processed strictly in memory on-device and are never stored or transmitted.
+      </p>
+
+      <h3>E. Alarms, Boot Receiver, Wake Lock &amp; Foreground Services</h3>
+      <p>
+        <code>SCHEDULE_EXACT_ALARM</code>, <code>RECEIVE_BOOT_COMPLETED</code>, <code>WAKE_LOCK</code>,
+        <code>FOREGROUND_SERVICE</code>, and <code>FOREGROUND_SERVICE_SPECIAL_USE</code> ensure scheduled
+        detox windows trigger at the exact minute, maintain the unified protection notification, and
+        restore active schedules after device reboots or updates.
+      </p>
+
+      <h3>F. Ignore Battery Optimizations (<code>REQUEST_IGNORE_BATTERY_OPTIMIZATIONS</code>)</h3>
+      <p>Helps prevent OEM battery savers from stopping scheduled detox locks or background shields overnight.</p>
+
+      <h3>G. Installed Launchable Apps Query</h3>
+      <p>
+        Uses Android's launcher intent query strictly on-device to populate the <strong>Custom Lists</strong> app
+        picker and automatically detect banking, fintech, e-wallet, and authenticator apps so they are excluded
+        from inspection and capture.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>4. Automatic Sensitive App &amp; Secure Screen Exclusions</h2>
+      <ul>
+        <li><strong>Banking, Fintech &amp; Authenticator Apps:</strong> Automatically detected and excluded from both Accessibility inspection and AI Screen Guard capture.</li>
+        <li><strong>Secure Windows (<code>FLAG_SECURE</code>):</strong> Protected/secure windows are skipped.</li>
+        <li><strong>On-Screen Keyboards:</strong> Input methods and keyboards are ignored so typing never triggers scanning.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>5. Data Retention &amp; Deletion</h2>
+      <ul>
+        <li><strong>Clear Local Data:</strong> Erase all saved schedules, custom rules, and block counters anytime via <strong>Android Settings &gt; Apps &gt; Night Guard &gt; Storage &gt; Clear Data</strong>.</li>
+        <li><strong>Uninstall:</strong> Uninstalling Night Guard permanently deletes all local app data. (If you enabled the optional <strong>Prevent Uninstall</strong> protection, disable it in the app and allow its 72-hour cooldown timer to complete first.)</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>6. Children's Privacy</h2>
+      <p>
+        Night Guard does not collect, transmit, or store personal data from anyone, including children
+        under 13 (or the applicable age of digital consent in your jurisdiction).
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>7. Changes to This Privacy Policy</h2>
+      <p>
+        We may update this Privacy Policy from time to time to reflect app updates or legal
+        requirements. Updates will appear on this page with a revised Effective Date.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>8. Contact Us</h2>
+      <p>
+        For questions or privacy inquiries regarding Night Guard, contact:<br />
+        <strong>Muhammad Ali Amin Ali Refaey</strong><br />
+        Email: <a href="mailto:Mohammed180726@feng.bu.edu.eg">Mohammed180726@feng.bu.edu.eg</a>
+      </p>
+    </section>
+
+    <footer>
+      Night Guard (<code>com.nightguard.detox</code>) &bull; Effective December 8, 2026
+    </footer>
+  </main>
+</body>
+</html>

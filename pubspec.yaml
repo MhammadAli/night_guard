@@ -1,7 +1,7 @@
 name: night_guard2
-description: "A new Flutter project."
+description: "Digital wellbeing, scheduled screen lockdown, on-device AI screen guard, and content protection for Android."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.12.1
